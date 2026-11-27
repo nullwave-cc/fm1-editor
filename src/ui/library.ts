@@ -2,13 +2,14 @@
 // Copyright (C) 2026 nullwave contributors
 // The Library tab: the FM-1's files by kind (download, upload, delete), everything backed up into one zip and put
 // back from one (only what changed), and the editor's preset library (JSON: import, export, send to the FM-1, keep
-// in a user slot). Everything that writes the FM-1's flash asks once first.
+// in a user slot), and the sound packs (packs.ts). Everything that writes the FM-1's flash asks once first.
 import {
   ENGINES, KIND, F_DELETE, F_READ, F_WRITE, KINDS, makeBackup, NEVER_WRITE, parsePresetJson, planRestore, presetPath, readable, USER_SLOTS,
   type FileInfo, type PresetJson,
 } from "../protocol";
 import { confirmWrite, download, h, pickFiles, size } from "./dom";
 import type { Editor } from "./editor";
+import { packs } from "./packs";
 
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "").replace(/^(\d{8})/, "$1-");
 
@@ -24,7 +25,7 @@ export function library(ed: Editor): HTMLElement {
     if (working) return;
     working = true;
     prog.hidden = false; prog.value = 0;
-    root.querySelectorAll("button").forEach((b) => ((b as HTMLButtonElement).disabled = true));
+    root.querySelectorAll("button:not(.packs button)").forEach((b) => ((b as HTMLButtonElement).disabled = true));
     try { await fn((d, t) => { prog.value = t ? d / t : 0; }); } catch (e) { ed.fail(what, e); }
     finally { working = false; prog.hidden = true; render(); }
   };
@@ -116,6 +117,7 @@ export function library(ed: Editor): HTMLElement {
 
   // ------------------------------------------------- the FM-1's own presets (0x73)
   const fm1Presets = h("div", { class: "fm1presets" });
+  const packList = packs(ed);
   let presEngine: number | null = null, userFirst = 0, presFor = "";
   const drawPresets = async (force = false) => {
     if (!ed.fm1 || !ed.views) return;
@@ -149,7 +151,7 @@ export function library(ed: Editor): HTMLElement {
     if (ed.fm1 && ed.views) drawPresets();
     if (!ed.fm1 && !ed.library.length) {
       root.replaceChildren(h("h2", {}, "Library"), h("p", { class: "lead" }, "Connect an FM-1 to keep its files here: back them up, put them back, and send presets to it."),
-        h("h3", {}, "Presets in this browser"), h("p", {}, "None yet."), h("div", { class: "row" }, h("button", { class: "btn small", type: "button", onclick: importJson }, "Import JSON")));
+        h("h3", {}, "Presets in this browser"), h("p", {}, "None yet."), h("div", { class: "row" }, h("button", { class: "btn small", type: "button", onclick: importJson }, "Import JSON")), packList);
       return;
     }
     const parts: HTMLElement[] = [h("h2", {}, "Library")];
@@ -183,11 +185,13 @@ export function library(ed: Editor): HTMLElement {
             h("button", { class: "btn small", type: "button", onclick: () => exportJson(p.json) }, "Export"),
             h("button", { class: "btn small warn", type: "button", onclick: () => ed.removeFromLibrary(p.id) }, "Remove"))))))));
     else parts.push(h("p", { style: "margin-top:12px" }, "None yet."));
+    parts.push(packList);
     root.replaceChildren(...parts);
   };
   ed.on((t) => {
     if (!working && (t === "files" || t === "library" || t === "conn" || t === "channel")) render();
     if (t === "conn") { presFor = ""; presEngine = null; }
+    if (t === "presets" && !working) drawPresets(true);
   });
   render();
   return root;

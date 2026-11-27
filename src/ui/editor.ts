@@ -4,7 +4,7 @@
 // the follow (FOCUS, NAV, HELLO-FOCUS), and the preset library. The views (topbar.ts, channels.ts, sound.ts, ...)
 // draw from it and call it; it never touches the DOM.
 import {
-  CHANNELS, ENGINES, FileError, Fm1, focusTitle, GROUPS, HELLO_REASON, ID_ENGINE, ID_SHAPE_NOW, ID_WAVEFORM, LinkError, NAV,
+  CHANNELS, ENGINES, FileError, sendPack, type PackPlan, Fm1, focusTitle, GROUPS, HELLO_REASON, ID_ENGINE, ID_SHAPE_NOW, ID_WAVEFORM, LinkError, NAV,
   type Capability, type FactoryPreset, type FileInfo, type HelloFocus, type Nav, type Param, type PresetJson, type State, ViewError, ParamError, type Views,
 } from "../protocol";
 import { accesses, find, wireOf, type Accesses } from "../transport/connect";
@@ -13,7 +13,7 @@ import type { Offered } from "../lib/versions";
 import { updateText } from "./update";
 import { loadPresets, loadSettings, newId, savePresets, saveSettings, type LibPreset, type Settings } from "./store";
 
-export type Topic = "state" | "conn" | "params" | "values" | "channel" | "focus" | "files" | "library" | "log" | "tab" | "settings" | "versions";
+export type Topic = "state" | "conn" | "params" | "values" | "channel" | "focus" | "files" | "library" | "log" | "tab" | "settings" | "versions" | "presets";
 export type Tab = "sound" | "pattern" | "song" | "library" | "settings";
 export interface LogLine { at: Date; text: string; err: boolean }
 
@@ -438,6 +438,23 @@ export class Editor {
     }
     this.log(store ? `sent ${j.name || "the preset"} to channel ${this.channel + 1}, and asked to keep it in USER ${slot + 1} (the FM-1's screen says whether it could: only while stopped)`
       : `playing ${j.name || "the preset"} on channel ${this.channel + 1}`);
+    await this.reloadParams();
+    if (this.canFollow) await this.sendFocus();
+    await this.readName().catch(() => undefined);
+  }
+
+  /** a sound pack into the user slots (and with plan.channels, onto those channels): pack.ts sendPack, then the
+   *  editor's view of the channel read again */
+  async sendPack(plan: PackPlan, progress?: (done: number, total: number) => void): Promise<void> {
+    if (!this.fm1) throw new Error("not connected");
+    if (!this.views) throw new Error("this firmware has no preset lists (0x73): update it to send a pack");
+    this.quietUntil = Infinity;
+    try {
+      await sendPack(this.fm1, plan, { log: (t) => this.log(`pack: ${t}`), progress });
+    } finally {
+      this.quietUntil = Date.now() + 600;
+      this.emit("presets");
+    }
     await this.reloadParams();
     if (this.canFollow) await this.sendFocus();
     await this.readName().catch(() => undefined);

@@ -323,3 +323,15 @@ dialog .row { margin-top: 20px; justify-content: flex-end; }
 .library .tbl td:nth-child(3), .library .tbl th:nth-child(3) { width: 14%; }
 .library .tbl td:nth-child(4), .library .tbl th:nth-child(4) { width: 38%; }
 @media (max-width: 860px) { .library .tbl td:nth-child(1) { width: 50%; } .library .tbl td:nth-child(4) { width: 50%; } }
+
+/* the Library's sound packs */
+.packs { margin-top: 8px; }
+.pack { margin-top: 28px; }
+.pack h4 { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 500; color: var(--fg); }
+.pack .desc { color: var(--dim); max-width: 44em; margin: 2px 0 10px; }
+.pack .pick { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.pack .pick input { accent-color: var(--fg); margin-top: 5px; flex: none; }
+.pack .tags { display: block; font: 11px var(--mono); color: var(--faint); }
+.pack .role { color: var(--red); }
+.pack .packctl { margin-top: 12px; }
+.pack .packctl .hint { margin-top: 0; }

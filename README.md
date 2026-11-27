@@ -21,7 +21,10 @@ firmware's browser emulator open in another tab of the same site, and:
 - edits the sixteen scenes and the song's chain of sections;
 - loads the FM-1's factory sounds and user slots on a channel, also while it plays;
 - lists the FM-1's files by kind: download, upload, delete, back up all into one zip, restore only what changed;
-- keeps presets as JSON (the fm1 repo's `presets/` format): import, export, play on a channel, keep in a user slot.
+- keeps presets as JSON (the fm1 repo's `presets/` format): import, export, play on a channel, keep in a user slot;
+- lists the soundbank's FM-1 sound packs (or a pack file opened from the computer): play any sound on a channel, add
+  it to your presets, or send the whole pack, or only the sounds ticked, into the FM-1's user slots, each in its own
+  slot, and if asked load them on channels 1–6. It reads the user slots first and says which ones it replaces.
 
 It never sends a firmware update; the installer does that. Anything that writes the FM-1's flash asks first.
 
@@ -41,7 +44,8 @@ npm run build      # static build in dist/, served at /fm1/editor/ (BASE=/other/
 
 The dev server also serves the firmware's browser emulator at `/fm1/emulator/`, from `../fm1/app/build/emu` (build it
 with `./build.sh --web` in the fm1 tree) or from the folder `FM1_EMU` names. Open the emulator, switch it on, then
-connect the editor. `?emulator` on the editor's address skips Web MIDI and uses the emulator only; the end-to-end
+connect the editor. It serves the soundbank too, at `/soundbank/`, from `../soundbank` (or the folder `SOUNDBANK_DIR`
+names), and the dev build reads the sound packs there. `?emulator` on the editor's address skips Web MIDI and uses the emulator only; the end-to-end
 tests use it, so they never touch a real FM-1 plugged into the computer.
 
 ## Build
@@ -52,7 +56,8 @@ npm run build      # dist/, for /fm1/editor/ (BASE=/other/ to change)
 ```
 
 `EDITOR_VERSION` and `FM1_VERSION` stamp the editor's version (else package.json's) and the firmware it goes with
-into the build (Settings, About). `FM1_EMU` names the emulator the dev server and the end-to-end tests use, `NW_PORT` the dev server's port
+into the build (Settings, About). `SOUNDBANK_URL` is where a build reads the sound packs (the soundbank's root, ending
+in `/`; by default its 1.1.0 release on raw.githubusercontent.com, which allows any origin). `FM1_EMU` names the emulator the dev server and the end-to-end tests use, `NW_PORT` the dev server's port
 (default 5178).
 
 The editor is served at https://nullwave.cc/fm1/editor/, beside the emulator at /fm1/emulator/ and the installer at
@@ -64,7 +69,7 @@ tests and the build on every push and pull request.
 
 ```
 src/protocol/    framing, the request queue, 0x60 capability, 0x61 files, 0x62 parameters,
-                 0x70..0x73 views (state, steps, song and scenes, presets), 0x74..0x76 follow, presets (device and JSON), backup zips, waveforms
+                 0x70..0x73 views (state, steps, song and scenes, presets), 0x74..0x76 follow, presets (device and JSON), sound packs, backup zips, waveforms
 src/transport/   Web MIDI (FM-1 ports only) and the emulator's port
 src/ui/          the page
 tests/unit/      encoders and decoders against the host simulator's own bytes
