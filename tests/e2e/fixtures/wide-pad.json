@@ -1,0 +1,9 @@
+{
+  "format": "nullwave-preset",
+  "version": 1,
+  "name": "Wide pad",
+  "engine": "SUPER",
+  "tags": ["pad"],
+  "params": {"4": 100, "77": 30, "16": 90},
+  "mods": [{"src": "ENV2", "dst": "CUT", "amt": 32}, {"src": "LFO", "dst": "SHP", "amt": 40}]
+}

@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (C) 2026 nullwave contributors
+// Presets (docs/EDITOR-PROTOCOL.md): the FM-1's "preset" file (0x61), version 1, and the library's JSON.
+//
+// Device format, little-endian:
+//   0 magic "NWPR" | 4 version 1 | 5 engine | 6 flags (bit 0 play on the selected channel, bit 1 keep in user slot)
+//   7 slot 0..31 | 8 name length 0..16 | 9 the name, 16 bytes padded with 0 | 25 N | 26 N x (u16 id, i16 value)
+//   26+4N has FM6 patch (1/0) | 27+4N the patch, 96 bytes
+// A value goes by its id, never by its place: an id a firmware does not know is skipped, one left out keeps the
+// engine preset's value, and a later version only adds fields after these.
+import { ascii, i16, Reader, u16 } from "./bytes";
+import { ENGINES, isModId, MOD_AMT_MAX, MOD_AMT_MIN, MOD_SLOTS, MOD_SOURCES, MOD_TARGETS, modIds } from "./ids";
+
+export const PRESET_MAGIC = "NWPR";
+export const PRESET_VERSION = 1;
+export const PRESET_MAX = 640;           // the FM-1's buffer for a preset write (app.c PRESET_MAX)
+export const NAME_MAX = 16;
+export const FM6_BYTES = 96;
+export const USER_SLOTS = 32;
+export const FLAG_PLAY = 1, FLAG_STORE = 2;
+
+export interface DevicePreset {
+  version: number;
+  engine: number;
+  flags: number;
+  slot: number;
+  name: string;
+  values: Array<[id: number, value: number]>;
+  fm6: Uint8Array | null;
+}
+
+export class PresetError extends Error {}
+
+/** a name as the FM-1 keeps it: capitals; letters, digits and - . / + # & , anything else a space; 16 at most */
+export const deviceName = (s: string): string =>
+  s.toUpperCase().replace(/[^A-Z0-9\-./+#& ]/g, " ").slice(0, NAME_MAX);
+
+const clampI16 = (v: number): number => Math.max(-32768, Math.min(32767, Math.round(v)));
+
+export function encodePreset(p: DevicePreset): Uint8Array {
+  if (p.engine < 0 || p.engine > 255) throw new PresetError("engine out of range");
+  if (p.slot < 0 || p.slot >= USER_SLOTS) throw new PresetError("slot 0..31");
+  const name = ascii(p.name).slice(0, NAME_MAX);
+  const out = [...ascii(PRESET_MAGIC), p.version || PRESET_VERSION, p.engine, p.flags & 0xff, p.slot, name.length,
+    ...name, ...new Array(NAME_MAX - name.length).fill(0), p.values.length];
+  if (p.values.length > 255) throw new PresetError("255 values at most");
+  for (const [id, v] of p.values) out.push(...u16(id), ...i16(clampI16(v)));
+  if (p.fm6) {
+    if (p.fm6.length !== FM6_BYTES) throw new PresetError(`an FM6 patch is ${FM6_BYTES} bytes`);
+    out.push(1, ...p.fm6);
+  } else out.push(0);
+  if (out.length > PRESET_MAX) throw new PresetError(`a preset is ${PRESET_MAX} bytes at most`);
+  return Uint8Array.from(out);
+}
+
+export function decodePreset(b: Uint8Array): DevicePreset {
+  if (b.length < 27) throw new PresetError("too short for a preset");
+  if (String.fromCharCode(b[0], b[1], b[2], b[3]) !== PRESET_MAGIC) throw new PresetError("not a preset (no NWPR)");
+  const r = new Reader(b, "preset");
+  r.bytes(4);
+  const version = r.u8();
+  if (version < 1) throw new PresetError("preset version 0");
+  const engine = r.u8(), flags = r.u8(), slot = r.u8(), nl = Math.min(r.u8(), NAME_MAX);
+  const nameBytes = r.bytes(NAME_MAX).subarray(0, nl);
+  const name = String.fromCharCode(...nameBytes);
+  const n = r.u8();
+  const values: Array<[number, number]> = [];
+  for (let k = 0; k < n; k++) { const id = r.u16(); values.push([id, r.i16()]); }
+  const has = r.left ? r.u8() : 0;
+  const fm6 = has === 1 && r.left >= FM6_BYTES ? r.bytes(FM6_BYTES) : null;
+  return { version, engine, flags, slot, name, values, fm6 };
+}
+
+// ---------------------------------------------------------------- the JSON library
+export interface PresetJson {
+  format: "nullwave-preset";
+  version: 1;
+  name: string;
+  engine: string;
+  tags?: string[];
+  params: Record<string, number>;
+  mods?: Array<{ src: string; dst: string; amt: number }>;
+  fm6?: string;
+}
+
+const b64 = {
+  enc(b: Uint8Array): string { let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s); },
+  dec(s: string): Uint8Array { return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); },
+};
+
+/** a JSON file's text -> a checked PresetJson (keys it doesn't know are kept out) */
+export function parsePresetJson(text: string): PresetJson {
+  let j: unknown;
+  try { j = JSON.parse(text); } catch { throw new PresetError("not JSON"); }
+  const o = j as Record<string, unknown>;
+  if (!o || typeof o !== "object" || o.format !== "nullwave-preset") throw new PresetError("not a nullwave preset (format)");
+  if (typeof o.version !== "number" || o.version < 1) throw new PresetError("no version");
+  if (typeof o.engine !== "string" || !ENGINES.includes(o.engine)) throw new PresetError(`unknown engine ${String(o.engine)}`);
+  const params: Record<string, number> = {};
+  if (o.params && typeof o.params === "object")
+    for (const [k, v] of Object.entries(o.params as Record<string, unknown>))
+      if (/^\d+$/.test(k) && typeof v === "number" && Number.isFinite(v)) params[k] = v;
+  const mods: PresetJson["mods"] = [];
+  if (Array.isArray(o.mods))
+    for (const m of o.mods.slice(0, MOD_SLOTS) as Array<Record<string, unknown>>) {
+      if (!m || typeof m !== "object") continue;
+      mods.push({ src: String(m.src ?? "OFF"), dst: String(m.dst ?? "OFF"), amt: Number(m.amt ?? 0) || 0 });
+    }
+  const out: PresetJson = { format: "nullwave-preset", version: 1, name: String(o.name ?? "").slice(0, NAME_MAX),
+    engine: o.engine, tags: Array.isArray(o.tags) ? o.tags.filter((t) => typeof t === "string") : [], params, mods };
+  if (typeof o.fm6 === "string" && o.fm6) out.fm6 = o.fm6;
+  return out;
+}
+
+/** JSON -> the device format: the engine by its index, each param an id/value pair, then each mod slot as the ids
+ *  of its SRC, DEST and AMT (a slot left out: off) */
+export function jsonToDevice(j: PresetJson, { flags = FLAG_PLAY, slot = 0 } = {}): DevicePreset {
+  const engine = ENGINES.indexOf(j.engine);
+  if (engine < 0) throw new PresetError(`unknown engine ${j.engine}`);
+  const values = new Map<number, number>();
+  for (const [k, v] of Object.entries(j.params)) if (!isModId(Number(k))) values.set(Number(k), v);
+  const mods = j.mods ?? [];
+  for (let n = 0; n < MOD_SLOTS; n++) {
+    const m = mods[n], [s, d, a] = modIds(n);
+    const src = m ? MOD_SOURCES.indexOf(m.src.toUpperCase()) : 0, dst = m ? MOD_TARGETS.indexOf(m.dst.toUpperCase()) : 0;
+    if (src < 0) throw new PresetError(`mod ${n + 1}: unknown source ${m!.src}`);
+    if (dst < 0) throw new PresetError(`mod ${n + 1}: unknown target ${m!.dst}`);
+    values.set(s, src);
+    values.set(d, dst);
+    values.set(a, m ? Math.max(MOD_AMT_MIN, Math.min(MOD_AMT_MAX, Math.round(m.amt))) : 0);
+  }
+  let fm6: Uint8Array | null = null;
+  if (j.fm6) {
+    fm6 = b64.dec(j.fm6);
+    if (fm6.length !== FM6_BYTES) throw new PresetError(`fm6: ${FM6_BYTES} bytes in base64`);
+  }
+  return { version: PRESET_VERSION, engine, flags, slot, name: deviceName(j.name), values: [...values], fm6 };
+}
+
+/** the device format -> JSON (a mod slot that is OFF to OFF is left out) */
+export function deviceToJson(p: DevicePreset, tags: string[] = []): PresetJson {
+  const params: Record<string, number> = {};
+  const v = new Map(p.values);
+  for (const [id, value] of p.values) if (!isModId(id)) params[String(id)] = value;
+  const mods: NonNullable<PresetJson["mods"]> = [];
+  for (let n = 0; n < MOD_SLOTS; n++) {
+    const [s, d, a] = modIds(n);
+    if (!v.has(s) && !v.has(d)) continue;
+    const src = v.get(s) ?? 0, dst = v.get(d) ?? 0;
+    mods.push({ src: MOD_SOURCES[src] ?? "OFF", dst: MOD_TARGETS[dst] ?? "OFF", amt: v.get(a) ?? 0 });
+  }
+  while (mods.length && mods[mods.length - 1].src === "OFF" && mods[mods.length - 1].dst === "OFF") mods.pop();
+  const out: PresetJson = { format: "nullwave-preset", version: 1, name: p.name, engine: ENGINES[p.engine] ?? String(p.engine),
+    tags, params, mods };
+  if (p.fm6) out.fm6 = b64.enc(p.fm6);
+  return out;
+}
+
+/** a file name for a preset in the library: presets/<ENGINE>/<name>.json */
+export const presetPath = (j: PresetJson): string =>
+  `presets/${j.engine}/${(j.name || "untitled").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "untitled"}.json`;

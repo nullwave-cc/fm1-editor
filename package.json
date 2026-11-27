@@ -1,0 +1,24 @@
+{
+  "name": "nullwave-editor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The nullwave editor for the FM-1: sounds, presets and backups over USB MIDI, in the browser.",
+  "license": "MPL-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "playwright test --trace off",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "~1.64.0",
+    "@types/node": "^24.19.4",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

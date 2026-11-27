@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (C) 2026 nullwave contributors
+// The Library tab: the FM-1's files by kind (download, upload, delete), everything backed up into one zip and put
+// back from one (only what changed), and the editor's preset library (JSON: import, export, send to the FM-1, keep
+// in a user slot). Everything that writes the FM-1's flash asks once first.
+import {
+  ENGINES, KIND, F_DELETE, F_READ, F_WRITE, KINDS, makeBackup, NEVER_WRITE, parsePresetJson, planRestore, presetPath, readable, USER_SLOTS,
+  type FileInfo, type PresetJson,
+} from "../protocol";
+import { confirmWrite, download, h, pickFiles, size } from "./dom";
+import type { Editor } from "./editor";
+
+const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "").replace(/^(\d{8})/, "$1-");
+
+export function library(ed: Editor): HTMLElement {
+  const root = h("section", { class: "library", "aria-label": "Library" });
+  const prog = h("progress", { max: 1, value: 0, hidden: true });
+  let working = false;
+  const only = h("input", { type: "checkbox", checked: true, id: "only-changed" });
+  const store = h("input", { type: "checkbox", id: "store-slot" });
+  const slot = h("select", { "aria-label": "User slot", id: "slot" }, ...Array.from({ length: USER_SLOTS }, (_, i) => h("option", { value: i }, `USER ${i + 1}`)));
+
+  const busy = async (what: string, fn: (p: (d: number, t: number) => void) => Promise<void>) => {
+    if (working) return;
+    working = true;
+    prog.hidden = false; prog.value = 0;
+    root.querySelectorAll("button").forEach((b) => ((b as HTMLButtonElement).disabled = true));
+    try { await fn((d, t) => { prog.value = t ? d / t : 0; }); } catch (e) { ed.fail(what, e); }
+    finally { working = false; prog.hidden = true; render(); }
+  };
+
+  const fileRow = (f: FileInfo) => {
+    const acts = h("div", { class: "row" });
+    if (f.flags & F_READ && f.size)
+      acts.append(h("button", { class: "btn small", type: "button", "data-act": "download", onclick: () => busy(`reading ${f.name}`, async (p) => {
+        const data = await ed.fm1!.files.read(f.index, p);
+        download(`${f.name}.bin`, data);
+        ed.log(`downloaded ${f.name} (${size(data.length)})`);
+      }) }, "Download"));
+    if (f.flags & F_WRITE && !NEVER_WRITE.has(f.name))
+      acts.append(h("button", { class: "btn small", type: "button", "data-act": "upload", onclick: async () => {
+        const [file] = await pickFiles("*/*");
+        if (!file) return;
+        const data = new Uint8Array(await file.arrayBuffer());
+        if (data.length > f.room) { ed.log(`${file.name} is ${size(data.length)}: ${f.name} has room for ${size(f.room)}`, true); return; }
+        if (!(await confirmWrite(`Replace ${f.name}?`, `${file.name} (${size(data.length)}) takes the place of the FM-1's ${f.name}. The FM-1 keeps the old one until the new one has arrived whole and checked.`))) return;
+        busy(`writing ${f.name}`, async (p) => {
+          const r = await ed.fm1!.files.write(f.index, data, p);
+          ed.log(`wrote ${f.name} (${size(data.length)})${r ? `, resumed at ${r}` : ""}`);
+          await ed.refreshFiles();
+        });
+      } }, "Upload"));
+    if (f.flags & F_DELETE)
+      acts.append(h("button", { class: "btn small warn", type: "button", "data-act": "delete", onclick: async () => {
+        if (!(await confirmWrite(`Empty ${f.name}?`, `The FM-1's ${f.name} is emptied, as at a first start. This can't be undone unless you have a backup.`, "Empty it"))) return;
+        busy(`deleting ${f.name}`, async () => { await ed.fm1!.files.remove(f.index); ed.log(`emptied ${f.name}`); await ed.refreshFiles(); });
+      } }, "Delete"));
+    if (NEVER_WRITE.has(f.name)) acts.append(h("span", { class: "pill", title: "Writing it erases the FM-1: do it on the FM-1 (SETTINGS → SYSTEM)" }, "on the FM-1 only"));
+    return h("tr", { "data-file": f.name },
+      h("td", { class: "name" }, f.name), h("td", { class: "m kindcol" }, f.kind), h("td", { class: "num size" }, f.size ? size(f.size) : "empty"),
+      h("td", { class: "acts" }, acts));
+  };
+
+  const backupAll = () => busy("backing up", async (p) => {
+    const files = ed.files.filter(readable);
+    const got: Array<{ info: FileInfo; data: Uint8Array }> = [];
+    const total = files.reduce((t, f) => t + f.size, 0);
+    let done = 0;
+    for (const f of files) {
+      got.push({ info: f, data: await ed.fm1!.files.read(f.index, (d) => p(done + d, total)) });
+      done += f.size;
+    }
+    const z = makeBackup(ed.cap!, got);
+    download(`${ed.cap!.name}-${ed.cap!.identity}-${stamp()}.zip`, z, "application/zip");
+    ed.log(`backed up ${got.length} files (${size(z.length)})`);
+  });
+
+  const restore = async () => {
+    const [file] = await pickFiles(".zip,application/zip");
+    if (!file) return;
+    busy("restoring", async (p) => {
+      const plan = await planRestore(new Uint8Array(await file.arrayBuffer()), ed.files, only.checked, (i) => ed.fm1!.files.sum(i));
+      for (const s of plan.skip) if (s.why !== "the same") ed.log(`restore: ${s.name} left out: ${s.why}`);
+      if (!plan.send.length) { ed.log(`restore: nothing to send (${plan.skip.length} the same or left out)`); return; }
+      const names = plan.send.map((s) => s.name).join(", ");
+      const ok = await confirmWrite("Restore from the backup?", `${plan.send.length} file${plan.send.length > 1 ? "s" : ""} go back to the FM-1: ${names}. Each takes the place of the one there now.`);
+      if (!ok) return;
+      const total = plan.send.reduce((t, s) => t + s.data.length, 0);
+      let done = 0;
+      for (const s of plan.send) {
+        await ed.fm1!.files.write(s.file!.index, s.data, (d) => p(done + d, total));
+        done += s.data.length;
+        ed.log(`restored ${s.name}`);
+      }
+      await ed.refreshFiles();
+    });
+  };
+
+  // ------------------------------------------------------------ the presets
+  const sendLib = (j: PresetJson) => busy("sending the preset", async () => {
+    const keep = store.checked, at = Number(slot.value);
+    if (keep && !(await confirmWrite(`Keep it in USER ${at + 1}?`, `${j.name || "The preset"} plays on channel ${ed.channel + 1} and is kept in user slot ${at + 1}, in the FM-1's flash, over what is there. Only while the FM-1 is stopped.`, "Keep it"))) return;
+    await ed.sendPreset(j, { store: keep, slot: at });
+  });
+  const exportJson = (j: PresetJson) => {
+    download(presetPath(j).split("/").pop()!, JSON.stringify(j, null, 2) + "\n", "application/json");
+    ed.log(`exported ${presetPath(j)}`);
+  };
+  const importJson = async () => {
+    const files = await pickFiles(".json,application/json", true);
+    for (const f of files) {
+      try { const j = parsePresetJson(await f.text()); ed.addToLibrary(j); ed.log(`imported ${j.name || f.name} (${j.engine})`); }
+      catch (e) { ed.log(`${f.name}: ${(e as Error).message}`, true); }
+    }
+  };
+
+  // ------------------------------------------------- the FM-1's own presets (0x73)
+  const fm1Presets = h("div", { class: "fm1presets" });
+  let presEngine: number | null = null, userFirst = 0, presFor = "";
+  const drawPresets = async (force = false) => {
+    if (!ed.fm1 || !ed.views) return;
+    const eng = presEngine ?? ed.fm?.channels[ed.channel].engine ?? 0;
+    const key = `${eng}:${userFirst}:${ed.channel}`;
+    if (!force && key === presFor) return;
+    presFor = key;
+    try {
+      const [fac, user] = await Promise.all([ed.factory(eng), ed.fm1.views.user(userFirst, 16)]);
+      const engSel = h("select", { "aria-label": "Engine", "data-testid": "preset-engine" }, ...ENGINES.map((n, i) => h("option", { value: i }, n)));
+      engSel.value = String(eng);
+      engSel.addEventListener("change", () => { presEngine = Number(engSel.value); drawPresets(); });
+      const load = (kind: number, e: number, i: number) => h("button", { class: "btn small", type: "button", "data-act": "load",
+        onclick: () => ed.loadPreset(ed.channel, kind, e, i) }, `Load on CH ${ed.channel + 1}`);
+      fm1Presets.replaceChildren(
+        h("h3", {}, "On the FM-1: factory"),
+        h("div", { class: "row" }, h("label", { class: "opt" }, "Engine", engSel), h("span", { class: "hint" }, "Loading is as PRESETS on the FM-1: it works while playing, and stores nothing.")),
+        h("table", { class: "tbl", style: "margin-top:8px" }, h("tbody", {}, ...fac.map((p) => h("tr", { "data-factory": p.name },
+          h("td", { class: "name" }, p.name), h("td", { class: "m kindcol" }, ENGINES[eng]), h("td", { class: "num size" }, `#${p.index + 1}`),
+          h("td", { class: "acts" }, h("div", { class: "row" }, load(KIND.FACTORY, eng, p.index))))))),
+        h("h3", {}, "On the FM-1: user slots"),
+        h("div", { class: "groups" }, ...[0, 16].map((f) => h("button", { type: "button", "aria-selected": String(f === userFirst), onclick: () => { userFirst = f; drawPresets(); } }, `USER ${f + 1}–${f + 16}`))),
+        h("table", { class: "tbl" }, h("tbody", {}, ...user.map((u) => h("tr", { "data-user": u.slot },
+          h("td", { class: "name" }, `USER ${u.slot + 1}${u.used ? ` · ${u.name}` : ""}`), h("td", { class: "m kindcol" }, u.used && u.engine !== null ? ENGINES[u.engine] ?? "" : ""),
+          h("td", { class: "num size" }, u.used ? "" : "empty"),
+          h("td", { class: "acts" }, u.used ? h("div", { class: "row" }, load(KIND.USER, u.engine ?? 0, u.slot)) : ""))))));
+    } catch (e) { presFor = ""; ed.fail("reading the presets", e); }
+  };
+
+  const render = () => {
+    if (ed.fm1 && ed.views) drawPresets();
+    if (!ed.fm1 && !ed.library.length) {
+      root.replaceChildren(h("h2", {}, "Library"), h("p", { class: "lead" }, "Connect an FM-1 to keep its files here: back them up, put them back, and send presets to it."),
+        h("h3", {}, "Presets in this browser"), h("p", {}, "None yet."), h("div", { class: "row" }, h("button", { class: "btn small", type: "button", onclick: importJson }, "Import JSON")));
+      return;
+    }
+    const parts: HTMLElement[] = [h("h2", {}, "Library")];
+    if (ed.fm1) {
+      const kinds = [...new Set(ed.files.map((f) => f.kindId))].sort((a, b) => a - b);
+      parts.push(h("p", { class: "lead" }, `The files ${ed.cap?.name ?? "the FM-1"} gives, by kind. A write counts only once the FM-1 has checked it whole; a write cut short goes on where it stopped.`),
+        h("div", { class: "row", style: "margin-top:16px" },
+          h("button", { class: "btn small", type: "button", "data-act": "backup", onclick: backupAll, disabled: !ed.files.some(readable) }, "Back up all"),
+          h("button", { class: "btn small", type: "button", "data-act": "restore", onclick: restore }, "Restore from a backup"),
+          h("label", { class: "opt", for: "only-changed" }, only, "Send only what changed"),
+          h("button", { class: "btn small", type: "button", onclick: () => ed.refreshFiles() }, "Read again")),
+        prog);
+      for (const k of kinds)
+        parts.push(h("h3", {}, KINDS[k] ?? `kind ${k}`), h("table", { class: "tbl" },
+          h("tbody", {}, ...ed.files.filter((f) => f.kindId === k).map(fileRow))));
+      if (!ed.files.length) parts.push(h("p", { style: "margin-top:12px" }, "This FM-1 lists no files."));
+    }
+    if (ed.fm1 && ed.views) parts.push(fm1Presets);
+    parts.push(h("h3", {}, "Presets in this browser"),
+      h("p", {}, "Sounds as JSON (the fm1 repo's presets/ format). Send one to play it on the selected channel; tick the box to keep it in a user slot too."),
+      h("div", { class: "row", style: "margin-top:12px" },
+        h("button", { class: "btn small", type: "button", "data-act": "keep", disabled: !ed.fm1 || !ed.canSound, onclick: () => busy("reading the sound", async () => { await ed.keepSound(); }) }, `Keep channel ${ed.channel + 1}'s sound`),
+        h("button", { class: "btn small", type: "button", onclick: importJson }, "Import JSON"),
+        h("label", { class: "opt", for: "store-slot" }, store, "Also keep it in"), slot));
+    if (ed.library.length)
+      parts.push(h("table", { class: "tbl", style: "margin-top:12px" }, h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", { class: "kindcol" }, "Engine"), h("th", { class: "size" }, "Tags"), h("th", {}, ""))),
+        h("tbody", {}, ...ed.library.map((p) => h("tr", { "data-preset": p.json.name },
+          h("td", { class: "name" }, p.json.name || "untitled"), h("td", { class: "m kindcol" }, p.json.engine), h("td", { class: "m size" }, (p.json.tags ?? []).join(" ")),
+          h("td", { class: "acts" }, h("div", { class: "row" },
+            h("button", { class: "btn small", type: "button", "data-act": "send", disabled: !ed.fm1 || !ed.canSound, onclick: () => sendLib(p.json) }, "Send to FM-1"),
+            h("button", { class: "btn small", type: "button", onclick: () => exportJson(p.json) }, "Export"),
+            h("button", { class: "btn small warn", type: "button", onclick: () => ed.removeFromLibrary(p.id) }, "Remove"))))))));
+    else parts.push(h("p", { style: "margin-top:12px" }, "None yet."));
+    root.replaceChildren(...parts);
+  };
+  ed.on((t) => {
+    if (!working && (t === "files" || t === "library" || t === "conn" || t === "channel")) render();
+    if (t === "conn") { presFor = ""; presEngine = null; }
+  });
+  render();
+  return root;
+}

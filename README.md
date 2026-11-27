@@ -1,0 +1,76 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logotype-dark.svg">
+    <img src="assets/logotype-light.svg" width="420" alt="nullwave">
+  </picture>
+</p>
+
+# nullwave editor
+
+A browser editor for the FM-1 running nullwave. It connects over USB with Web MIDI (Chrome, Edge, Opera), or to the
+firmware's browser emulator open in another tab of the same site, and:
+
+- shows every parameter of the selected channel, grouped as the firmware describes them (osc, filter, env, lfo, fx,
+  mod), live in both directions;
+- draws the oscillator from the firmware's waveform hint and live shape, the envelopes, and the four mod slots;
+- tells the FM-1 which panel is open, so its knobs set it and its keys play the channel shown; the FM-1's buttons on
+  its EDITOR page move the editor's channel and pages;
+- shows what the FM-1 is doing (transport, tempo, bar and step, scene, battery) and each channel's engine, sound,
+  level, mute and solo, live;
+- edits patterns a bar at a time on a step grid while the FM-1 plays, with the playhead;
+- edits the sixteen scenes and the song's chain of sections;
+- loads the FM-1's factory sounds and user slots on a channel, also while it plays;
+- lists the FM-1's files by kind: download, upload, delete, back up all into one zip, restore only what changed;
+- keeps presets as JSON (the fm1 repo's `presets/` format): import, export, play on a channel, keep in a user slot.
+
+It never sends a firmware update; the installer does that. Anything that writes the FM-1's flash asks first.
+
+The protocol is in [docs/EDITOR-PROTOCOL.md](https://github.com/nullwave-cc/fm1/blob/main/docs/EDITOR-PROTOCOL.md)
+in nullwave-cc/fm1, on top of fm1-base's companion services (`base/docs/COMPANION.md` there). `src/protocol/` holds
+all of it with no DOM code, so other apps can use it as it is.
+
+## Run it
+
+```sh
+npm i
+npm run dev        # http://localhost:5178/fm1/editor/
+npm test           # unit tests
+npm run e2e        # end-to-end tests against the emulator
+npm run build      # static build in dist/, served at /fm1/editor/ (BASE=/other/ to change)
+```
+
+The dev server also serves the firmware's browser emulator at `/fm1/emulator/`, from `../fm1/app/build/emu` (build it
+with `./build.sh --web` in the fm1 tree) or from the folder `FM1_EMU` names. Open the emulator, switch it on, then
+connect the editor. `?emulator` on the editor's address skips Web MIDI and uses the emulator only; the end-to-end
+tests use it, so they never touch a real FM-1 plugged into the computer.
+
+## Build
+
+```sh
+npm ci
+npm run build      # dist/, for /fm1/editor/ (BASE=/other/ to change)
+```
+
+`EDITOR_VERSION` and `FM1_VERSION` stamp the editor's version (else package.json's) and the firmware it goes with
+into the build (Settings, About). `FM1_EMU` names the emulator the dev server and the end-to-end tests use, `NW_PORT` the dev server's port
+(default 5178).
+
+The editor is served at https://nullwave.cc/fm1/editor/, beside the emulator at /fm1/emulator/ and the installer at
+/fm1/installer/. It reads `/fm1/versions.json` there (`fm1`, `editor`, `protocol`): when the FM-1 connected runs an
+older firmware than the site offers, it says so and links the installer. `.github/workflows/ci.yml` runs the unit
+tests and the build on every push and pull request.
+
+## Layout
+
+```
+src/protocol/    framing, the request queue, 0x60 capability, 0x61 files, 0x62 parameters,
+                 0x70..0x73 views (state, steps, song and scenes, presets), 0x74..0x76 follow, presets (device and JSON), backup zips, waveforms
+src/transport/   Web MIDI (FM-1 ports only) and the emulator's port
+src/ui/          the page
+tests/unit/      encoders and decoders against the host simulator's own bytes
+tests/e2e/       Playwright against the emulator
+```
+
+## Licence
+
+MPL-2.0. See [LICENSE](LICENSE) and [CREDITS.md](CREDITS.md).
