@@ -4,15 +4,18 @@
 // send against a pretend FM-1 (its "preset" file, its user slots and loads, 0x70 STATE for the transport).
 import { describe, expect, it } from "vitest";
 import {
-  crc32, decodePreset, deviceName, ENGINES, Fm1, fromHex, overwritten, PackError, PackSendError, packToJson, parsePackJson,
-  planPack, sendPack, type Frame,
+  CATEGORIES, crc32, decodePreset, deviceName, ENGINES, Fm1, fromHex, overwritten, PackError, PackSendError, packToJson, parsePackJson,
+  planPack, planPacks, matchSound, sendPack, soundsByCategory, type Frame,
 } from "../../src/protocol";
 import { FakeWire } from "./fake";
 import GUNMETAL from "./fixtures/pack-gunmetal.json";
 import V from "./fixtures/views-vectors.json";
 import { readSoundbank } from "../../src/ui/packs";
 
-const text = JSON.stringify(GUNMETAL);
+// the soundbank's Gunmetal as it is (each sound its own slot, by type across the packs), and the same pack without
+// the slots: its sounds one after another from first_slot 11 (packs from elsewhere)
+const typed = JSON.stringify(GUNMETAL);
+const text = JSON.stringify({ ...GUNMETAL, first_slot: 11, sounds: GUNMETAL.sounds.map(({ slot: _, ...x }) => x) });
 const mod = (f: (o: Record<string, unknown>) => void): string => { const o = JSON.parse(text); f(o); return JSON.stringify(o); };
 
 describe("parsePackJson", () => {
@@ -21,7 +24,8 @@ describe("parsePackJson", () => {
     expect(p.title).toBe("Gunmetal");
     expect(p.firstSlot).toBe(11);
     expect(p.sounds).toHaveLength(10);
-    expect(p.sounds[0]).toMatchObject({ format: "nullwave-preset", name: "WOBBLE GROWL", engine: "ANALOG" });
+    expect(p.sounds[0]).toMatchObject({ format: "nullwave-preset", name: "SCREAM GROWL", engine: "FM6", category: "bass" });
+    expect(p.sounds[0].fm6).toMatch(/^[A-Za-z0-9+/]+=*$/);                  // (its own FM6 patch, carried)
     expect(p.channels.map((c) => c.channel)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(parsePackJson(packToJson(p))).toEqual(p);
   });
@@ -40,12 +44,80 @@ describe("parsePackJson", () => {
   });
 });
 
+describe("soundsByCategory", () => {
+  it("shows a pack's sounds by what they are for, in the fixed order, each keeping its slot", () => {
+    const p = parsePackJson(text);
+    const g = soundsByCategory(p);
+    expect(g.map((x) => x.category)).toEqual([...CATEGORIES.slice(0, 7), "bass", "hit", "fx"].filter((c, i, a) => a.indexOf(c) === i));
+    expect(g[0]).toEqual({ category: "bass", sounds: [0, 7] });
+    const mixed = parsePackJson(mod((o) => {
+      const s = o.sounds as Array<Record<string, unknown>>;
+      s[0].category = "fx"; s[9].category = "bass"; delete s[3].category; s[4].category = "banjo";
+    }));
+    const m = soundsByCategory(mixed);
+    expect(m[0]).toEqual({ category: "bass", sounds: [7, 9] });
+    expect(m[m.length - 1]).toEqual({ category: "other", sounds: [3, 4] });
+    expect(m.flatMap((x) => x.sounds).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+});
+
+describe("each sound its own slot (the soundbank's packs)", () => {
+  const g = parsePackJson(typed);
+  it("reads the slots, by type across the packs: Gunmetal second in every three", () => {
+    expect(g.slots!.map((x) => x + 1)).toEqual([2, 5, 8, 11, 14, 17, 20, 23, 26, 29]);
+    expect(parsePackJson(packToJson(g))).toEqual(g);
+  });
+  it("plans each sound to its own slot, a channel to its sound's slot; the start does nothing", () => {
+    const plan = planPack(g, { start: 20, only: [1, 7] });
+    expect(plan.slots.map((x) => [x.slot + 1, x.json.name])).toEqual([[5, "RUSH STUTTER"], [23, "REESE TORQUE"]]);
+    expect(plan.channels).toEqual([{ channel: 1, slot: 4, sound: 1, role: "MOTION" }]);
+  });
+  it("refuses a slot out of range, twice, or on only some sounds", () => {
+    const set = (f: (s: Array<Record<string, unknown>>) => void) => () => parsePackJson(mod((o) => f(o.sounds as Array<Record<string, unknown>>)));
+    expect(set((x) => { x.forEach((y, i) => { y.slot = i + 1; }); x[3].slot = 33; })).toThrow(/sound 4: slot 33/);
+    expect(set((x) => { x.forEach((y, i) => { y.slot = i + 1; }); x[3].slot = 1; })).toThrow(/USER 1 twice/);
+    expect(set((x) => { x[0].slot = 5; })).toThrow(/on every sound/);
+  });
+  it("sends them to their own slots on a pretend FM-1", async () => {
+    const fm = new FakeFm1(startSound());
+    await sendPack(new Fm1(fm.wire), planPack(g, { only: [0, 9] }));
+    expect(fm.user.map((u, i) => (u.used ? `${i + 1} ${u.name}` : "")).filter(Boolean)).toEqual(["2 SCREAM GROWL", "29 TENSION RISER"]);
+    expect(fm.loads).toEqual([[0, 1]]);
+  });
+});
+
+describe("planPacks and matchSound: the type view", () => {
+  const g = parsePackJson(text);
+  const o = parsePackJson(mod((x) => { x.name = "ochre"; x.title = "Ochre"; x.first_slot = 1; }));
+  it("sends sounds picked in several packs, each to its own slot, with only their packs' channels", () => {
+    const plan = planPacks([{ pack: o, only: [2] }, { pack: g, only: [7, 1] }, { pack: o, only: [] }]);
+    expect(plan.slots.map((x) => [x.slot + 1, x.json.name])).toEqual([[3, "VOLTAGE SCREAM"], [12, "RUSH STUTTER"], [18, "REESE TORQUE"]]);
+    expect(plan.channels.map((c) => [c.channel + 1, c.slot + 1])).toEqual([[2, 12], [3, 3]]);
+    expect(planPacks([{ pack: g, only: [0] }], { channels: false }).channels).toEqual([]);
+  });
+  it("refuses two sounds for one slot or one channel, and nothing picked", () => {
+    expect(() => planPacks([{ pack: g, only: [0] }, { pack: o, start: 11, only: [0] }])).toThrow(/USER 11: both SCREAM GROWL \(Gunmetal\) and SCREAM GROWL \(Ochre\)/);
+    expect(() => planPacks([{ pack: g, only: [0] }, { pack: o, only: [0] }])).toThrow(/channel 1: both/);
+    expect(planPacks([{ pack: g, only: [0] }, { pack: o, only: [0] }], { channels: false }).slots).toHaveLength(2);
+    expect(() => planPacks([{ pack: g, only: [] }])).toThrow(/no sounds picked/);
+  });
+  it("searches names, tags, types, engines and the pack, every word", () => {
+    const hits = (q: string) => g.sounds.map((_, i) => i).filter((i) => matchSound(g, i, q)).map((i) => g.sounds[i].name);
+    expect(hits("reese")).toEqual(["REESE TORQUE"]);
+    expect(hits("FM6 hit")).toEqual(["WARHEAD"]);
+    expect(hits("gunmetal pad")).toEqual(["STEEL HORIZON"]);
+    expect(hits("synced bass")).toEqual(["SCREAM GROWL"]);
+    expect(hits("")).toHaveLength(10);
+    expect(hits("banjo")).toEqual([]);
+  });
+});
+
 describe("planPack", () => {
   const p = parsePackJson(text);
   it("puts each sound in its slot from first_slot, the first six on channels 1-6", () => {
     const plan = planPack(p);
     expect(plan.slots.map((s) => s.slot)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
-    expect(plan.slots[2].json.name).toBe("FUZZ LEAD");
+    expect(plan.slots[2].json.name).toBe("VOLTAGE SCREAM");
     expect(plan.channels).toEqual([0, 1, 2, 3, 4, 5].map((c) => ({ channel: c, slot: 10 + c, sound: c, role: p.channels[c].role })));
   });
   it("starts where asked, and without the channels", () => {
@@ -57,7 +129,7 @@ describe("planPack", () => {
   });
   it("sends only the sounds picked, each in its own slot; a channel whose sound is not picked stays", () => {
     const plan = planPack(p, { only: [1, 4, 8], start: 1 });
-    expect(plan.slots.map((s) => [s.slot, s.json.name])).toEqual([[1, "GATE STAB"], [4, "NEON DREAD"], [8, "TENSION RISER"]]);
+    expect(plan.slots.map((s) => [s.slot, s.json.name])).toEqual([[1, "RUSH STUTTER"], [4, "STEEL HORIZON"], [8, "WARHEAD"]]);
     expect(plan.channels.map((c) => [c.channel, c.slot])).toEqual([[1, 1], [4, 4]]);
     expect(() => planPack(p, { only: [] })).toThrow(/no sounds picked/);
   });
@@ -144,11 +216,11 @@ describe("sendPack", () => {
     expect(fm.writes[10]).toMatchObject({ flags: 1, name: "MY SOUND" });
     expect(fm.writes).toHaveLength(11);
     expect(fm.user.slice(10, 20).map((u) => u.name)).toEqual(p.sounds.map((s) => s.name));
-    expect(fm.user[10].engine).toBe(ENGINES.indexOf("ANALOG"));
+    expect(fm.user[10].engine).toBe(ENGINES.indexOf("FM6"));
     expect(fm.loads).toEqual([[0, 10], [1, 11], [2, 12], [3, 13], [4, 14], [5, 15]]);
     expect(prog[prog.length - 1]).toBe(17);
     expect(log[0]).toMatch(/remembered channel 1's sound \(MY SOUND\)/);
-    expect(log).toContain("USER 13: FUZZ LEAD");
+    expect(log).toContain("USER 13: VOLTAGE SCREAM");
   });
   it("sends only the sounds picked; channels whose sound is not picked are not loaded", async () => {
     const fm = new FakeFm1(startSound());
@@ -177,7 +249,7 @@ describe("sendPack", () => {
     const e = await sendPack(new Fm1(fm.wire, { timeout: 50, tries: 1 }), planPack(p)).catch((x) => x);
     expect(e).toBeInstanceOf(PackSendError);
     expect(e.slot).toBe(13);
-    expect(e.message).toMatch(/stopped at USER 14 \(CHUG GUITAR\)/);
+    expect(e.message).toMatch(/stopped at USER 14 \(HAMMER STABS\)/);
     expect(fm.writes.map((w) => w.slot)).toEqual([10, 11, 12]);
     expect(fm.loads).toEqual([]);
   });

@@ -25,6 +25,8 @@ firmware's browser emulator open in another tab of the same site, and:
 - lists the soundbank's FM-1 sound packs (or a pack file opened from the computer): play any sound on a channel, add
   it to your presets, or send the whole pack, or only the sounds ticked, into the FM-1's user slots, each in its own
   slot, and if asked load them on channels 1–6. It reads the user slots first and says which ones it replaces.
+  The sounds show by pack or by type across every pack (bass, motion, lead, keys, pad, drums, texture, drone, hit,
+  fx), with a search; a sound goes to its own user slot (the soundbank's packs share the slots by type).
 
 It never sends a firmware update; the installer does that. Anything that writes the FM-1's flash asks first.
 
@@ -57,7 +59,7 @@ npm run build      # dist/, for /fm1/editor/ (BASE=/other/ to change)
 
 `EDITOR_VERSION` and `FM1_VERSION` stamp the editor's version (else package.json's) and the firmware it goes with
 into the build (Settings, About). `SOUNDBANK_URL` is where a build reads the sound packs (the soundbank's root, ending
-in `/`; by default its 1.1.0 release on raw.githubusercontent.com, which allows any origin). `FM1_EMU` names the emulator the dev server and the end-to-end tests use, `NW_PORT` the dev server's port
+in `/`; by default its 1.2.0 release on raw.githubusercontent.com, which allows any origin). `FM1_EMU` names the emulator the dev server and the end-to-end tests use, `NW_PORT` the dev server's port
 (default 5178).
 
 The editor is served at https://nullwave.cc/fm1/editor/, beside the emulator at /fm1/emulator/ and the installer at

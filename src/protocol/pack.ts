@@ -6,7 +6,10 @@
 //   { "format": "nullwave-pack", "version": 1, "name", "title", "description", "first_slot": 1..32,
 //     "channels": [{ "channel": 1..6, "role": "BASS", "sound": 0 }], "sounds": [nullwave-preset, ...] }
 //
-// first_slot and the channels count from 1, as the FM-1 shows them; a channel's sound is an index into sounds.
+// first_slot and the channels count from 1, as the FM-1 shows them; a channel's sound is an index into sounds. A
+// sound may name its own user slot ("slot": 1..32, every sound then, no two the same): the soundbank's packs do, so
+// the FM-1's user slots go by type across the packs (USER 1-3 the basses, 4-6 the motion sounds, ...). Without
+// them, the sounds follow one another from first_slot (or the start asked for).
 import type { Fm1 } from "./client";
 import { CHANNELS } from "./follow";
 import { deviceName, parsePresetJson, USER_SLOTS, type DevicePreset, type PresetJson } from "./preset";
@@ -14,6 +17,22 @@ import { KIND, TR, type UserSlot } from "./views";
 
 export const PACK_FORMAT = "nullwave-pack";
 export const PACK_VERSION = 1;
+
+/** the order a pack's sounds are shown in, by what they are for (every nullwave pack: its first six a band for
+ *  channels 1-6, then a texture, a second bass or a drone, a hit and an effect) */
+export const CATEGORIES = ["bass", "motion", "lead", "keys", "pad", "drums", "texture", "drone", "hit", "fx"];
+
+/** a pack's sounds by category, in CATEGORIES' order (a category no one knows, or none: "other", last); each
+ *  sound keeps its index (its slot) */
+export function soundsByCategory(p: Pack): Array<{ category: string; sounds: number[] }> {
+  const rank = (c: string) => { const i = CATEGORIES.indexOf(c); return i < 0 ? CATEGORIES.length : i; };
+  const groups = new Map<string, number[]>();
+  p.sounds.forEach((s, i) => {
+    const c = s.category && CATEGORIES.includes(s.category) ? s.category : "other";
+    groups.set(c, [...(groups.get(c) ?? []), i]);
+  });
+  return [...groups].sort((a, b) => rank(a[0]) - rank(b[0])).map(([category, sounds]) => ({ category, sounds }));
+}
 
 export interface PackChannel { channel: number; role: string; sound: number }
 export interface Pack {
@@ -23,6 +42,7 @@ export interface Pack {
   title: string;
   description: string;
   firstSlot: number;                     // 1..32
+  slots: number[] | null;                // each sound's own user slot, 0..31 (null: one after another from firstSlot)
   channels: PackChannel[];               // channel 1..6
   sounds: PresetJson[];
 }
@@ -45,7 +65,16 @@ export function parsePackJson(text: string): Pack {
   const first = o.first_slot ?? 1;
   if (typeof first !== "number" || !Number.isInteger(first) || first < 1 || first > USER_SLOTS)
     throw new PackError(`first_slot ${String(first)}: 1..${USER_SLOTS}`);
-  if (first - 1 + sounds.length > USER_SLOTS)
+  const own = (o.sounds as Array<Record<string, unknown>>).map((x) => x?.slot);
+  let slots: number[] | null = null;
+  if (own.some((x) => x !== undefined)) {
+    slots = own.map((x, i) => {
+      if (typeof x !== "number" || !Number.isInteger(x) || x < 1 || x > USER_SLOTS) throw new PackError(`sound ${i + 1}: slot ${String(x)}: 1..${USER_SLOTS}, on every sound`);
+      return x - 1;
+    });
+    const dup = slots.find((x, i) => slots!.indexOf(x) !== i);
+    if (dup !== undefined) throw new PackError(`USER ${dup + 1} twice`);
+  } else if (first - 1 + sounds.length > USER_SLOTS)
     throw new PackError(`${sounds.length} sounds from USER ${first} go past USER ${USER_SLOTS}`);
   const channels: PackChannel[] = [];
   if (o.channels !== undefined && !Array.isArray(o.channels)) throw new PackError("channels: a list");
@@ -59,33 +88,76 @@ export function parsePackJson(text: string): Pack {
   channels.sort((a, b) => a.channel - b.channel);
   const str = (v: unknown, d = "") => (typeof v === "string" ? v : d);
   return { format: PACK_FORMAT, version: PACK_VERSION, name: str(o.name), title: str(o.title, str(o.name, "untitled")),
-    description: str(o.description), firstSlot: first, channels, sounds };
+    description: str(o.description), firstSlot: first, slots, channels, sounds };
 }
 
 /** a Pack -> its JSON again (as the soundbank keeps it) */
 export function packToJson(p: Pack): string {
   return JSON.stringify({ format: PACK_FORMAT, version: PACK_VERSION, name: p.name, title: p.title, description: p.description,
-    device: "fm1", first_slot: p.firstSlot, channels: p.channels, sounds: p.sounds }, null, 2) + "\n";
+    device: "fm1", first_slot: p.firstSlot, channels: p.channels,
+    sounds: p.slots ? p.sounds.map((s, i) => ({ ...s, slot: p.slots![i] + 1 })) : p.sounds }, null, 2) + "\n";
 }
 
 export interface PlanSlot { slot: number; sound: number; json: PresetJson }          // slot 0..31
 export interface PlanChannel { channel: number; slot: number; sound: number; role: string }   // channel 0..5
 export interface PackPlan { slots: PlanSlot[]; channels: PlanChannel[] }
 
-/** which user slot gets which sound (from start, 1-based, by default the pack's first_slot), and with channels: which
- *  channel loads which slot. only: the sounds picked (their indexes); each keeps its own slot (start + its index), and
- *  a channel whose sound is not picked is left as it is */
+/** which user slot gets which sound (each its own, when the pack names them; else from start, 1-based, by default
+ *  the pack's first_slot), and with channels: which channel loads which slot. only: the sounds picked (their indexes);
+ *  each keeps its own slot, and a channel whose sound is not picked is left as it is */
 export function planPack(p: Pack, { start = p.firstSlot, channels = true, only }: { start?: number; channels?: boolean; only?: Iterable<number> } = {}): PackPlan {
-  if (!Number.isInteger(start) || start < 1 || start - 1 + p.sounds.length > USER_SLOTS)
+  if (!p.slots && (!Number.isInteger(start) || start < 1 || start - 1 + p.sounds.length > USER_SLOTS))
     throw new PackError(`${p.sounds.length} sounds don't fit from USER ${start}: USER ${USER_SLOTS - p.sounds.length + 1} at most`);
   const pick = only === undefined ? null : new Set(only);
-  const slots = p.sounds.map((json, sound) => ({ slot: start - 1 + sound, sound, json })).filter((s) => !pick || pick.has(s.sound));
+  const slotOf = (i: number) => slotOfSound(p, i, start);
+  const slots = p.sounds.map((json, sound) => ({ slot: slotOf(sound), sound, json })).filter((s) => !pick || pick.has(s.sound));
   if (!slots.length) throw new PackError("no sounds picked");
   return {
     slots,
     channels: channels ? p.channels.filter((c) => !pick || pick.has(c.sound))
-      .map((c) => ({ channel: c.channel - 1, slot: start - 1 + c.sound, sound: c.sound, role: c.role })) : [],
+      .map((c) => ({ channel: c.channel - 1, slot: slotOf(c.sound), sound: c.sound, role: c.role })) : [],
   };
+}
+
+/** a sound's user slot, 0..31: its own, or start (1-based) + its index */
+export const slotOfSound = (p: Pack, i: number, start = p.firstSlot): number => p.slots ? p.slots[i] : start - 1 + i;
+
+/** sounds picked in several packs, one plan: each sound to its own slot (its pack's start + its index); with
+ *  channels, each pack's picked sounds that have a channel load there. Two sounds for one slot, or for one channel,
+ *  are refused (PackError names them) */
+export interface PackPick { pack: Pack; start?: number; only?: Iterable<number> }
+export function planPacks(picks: PackPick[], { channels = true } = {}): PackPlan {
+  const plans = picks
+    .map((p) => ({ ...p, only: p.only === undefined ? undefined : [...p.only] }))
+    .filter((p) => p.only === undefined || p.only.length)
+    .map((p) => ({ pack: p.pack, plan: planPack(p.pack, { start: p.start, channels, only: p.only }) }));
+  if (!plans.length) throw new PackError("no sounds picked");
+  const slots = new Map<number, string>(), chans = new Map<number, string>();
+  const out: PackPlan = { slots: [], channels: [] };
+  for (const { pack, plan } of plans) {
+    for (const x of plan.slots) {
+      const who = `${x.json.name} (${pack.title})`;
+      if (slots.has(x.slot)) throw new PackError(`USER ${x.slot + 1}: both ${slots.get(x.slot)} and ${who}: pick one, or start a pack elsewhere`);
+      slots.set(x.slot, who);
+      out.slots.push(x);
+    }
+    for (const c of plan.channels) {
+      const who = `${pack.sounds[c.sound].name} (${pack.title})`;
+      if (chans.has(c.channel)) throw new PackError(`channel ${c.channel + 1}: both ${chans.get(c.channel)} and ${who}: pick one, or leave the channels out`);
+      chans.set(c.channel, who);
+      out.channels.push(c);
+    }
+  }
+  out.slots.sort((a, b) => a.slot - b.slot);
+  out.channels.sort((a, b) => a.channel - b.channel);
+  return out;
+}
+
+/** a search over the packs: every word of q in the sound's name, tags, category or engine, or the pack's title */
+export function matchSound(pack: Pack, i: number, q: string): boolean {
+  const s = pack.sounds[i];
+  const hay = [s.name, ...(s.tags ?? []), s.category ?? "", s.engine, pack.title, pack.name].join(" ").toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 }
 
 /** the slots a plan writes that hold something now -> "USER 3 NAME" each */

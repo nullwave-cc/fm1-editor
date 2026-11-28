@@ -334,4 +334,10 @@ dialog .row { margin-top: 20px; justify-content: flex-end; }
 .pack .tags { display: block; font: 11px var(--mono); color: var(--faint); }
 .pack .role { color: var(--red); }
 .pack .packctl { margin-top: 12px; }
+.pack .tbl tr.cathead td { font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); padding: 16px 0 4px; }
 .pack .packctl .hint { margin-top: 0; }
+.packs .packbar { margin-top: 16px; justify-content: space-between; }
+.packs .packbar .groups { margin: 0; }
+.packs .search { appearance: none; background: none; border: 1px solid var(--edge); border-radius: 999px; height: 28px; padding: 0 14px; font: 13px var(--sans); color: var(--fg); min-width: min(320px, 100%); }
+.packs .search:focus-visible { border-color: var(--fg); outline: none; }
+.pack .of { color: var(--text); }

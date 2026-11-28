@@ -78,6 +78,8 @@ export interface PresetJson {
   name: string;
   engine: string;
   tags?: string[];
+  /** what the sound is for, in a sound pack: bass, motion, lead, keys, pad, drums, texture, drone, hit, fx */
+  category?: string;
   params: Record<string, number>;
   mods?: Array<{ src: string; dst: string; amt: number }>;
   fm6?: string;
@@ -109,6 +111,7 @@ export function parsePresetJson(text: string): PresetJson {
   const out: PresetJson = { format: "nullwave-preset", version: 1, name: String(o.name ?? "").slice(0, NAME_MAX),
     engine: o.engine, tags: Array.isArray(o.tags) ? o.tags.filter((t) => typeof t === "string") : [], params, mods };
   if (typeof o.fm6 === "string" && o.fm6) out.fm6 = o.fm6;
+  if (typeof o.category === "string" && o.category) out.category = o.category.toLowerCase();
   return out;
 }
 

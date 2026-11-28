@@ -30,39 +30,42 @@ const slots = (ed: Page) => ed.evaluate(async () => {
 const channels = (ed: Page) => ed.evaluate(async () => (await (window as unknown as Win).nwEditor.fm1.views.state()).channels.map((c) => ({ engine: c.engine, name: c.name })));
 const logs = (ed: Page) => ed.evaluate(() => (window as unknown as { nwEditor: { logs: Array<{ text: string }> } }).nwEditor.logs.map((l) => l.text).join("\n"));
 
-test("a whole pack from the soundbank: Ochre in USER 1-10 and on channels 1-6", async ({ context }) => {
+test("a whole pack from the soundbank: Ochre in its slots (by type across the packs) and on channels 1-6", async ({ context }) => {
   const ed = await open(context);
   const errors: string[] = [];
   ed.on("pageerror", (e) => errors.push(e.message));
   const pack = ed.locator('.pack[data-pack="ochre"]');
   await expect(pack).toBeVisible();
   for (const n of ["gunmetal", "parallax"]) await expect(ed.locator(`.pack[data-pack="${n}"]`)).toBeVisible();
-  await expect(pack.locator("tr")).toHaveCount(10);
-  await expect(pack.locator('tr[data-sound="OCHRE SUB"]')).toContainText("USER 1");
-  await expect(pack.locator('tr[data-sound="OCHRE SUB"]')).toContainText("CH 1 BASS");
+  await expect(pack.locator("tr[data-sound]")).toHaveCount(10);
+  await expect(pack.locator('tr[data-sound="BASALT SUB"]')).toContainText("USER 1");
+  await expect(pack.locator('tr[data-sound="BASALT SUB"]')).toContainText("CH 1 BASS");
+  // grouped by what each sound is for, in the fixed order
+  await expect(pack.locator("tr.cathead")).toHaveText(["Bass", "Motion", "Lead", "Keys", "Pad", "Drums", "Texture", "Drone", "Hit", "FX"]);
+  await expect(pack.locator('tr[data-sound="SAND DERVISH"]')).toContainText("USER 7");
+  await expect(pack.getByTestId("pack-start")).toHaveCount(0);           // (each sound its own slot: no start to pick)
 
   await pack.locator('[data-act="send-pack"]').click();
   const dialog = ed.getByRole("dialog");
-  await expect(dialog).toContainText("USER 1–10");
+  await expect(dialog).toContainText("USER 1, USER 4, USER 7, USER 10, USER 13, USER 16, USER 19, USER 22, USER 25, USER 28");
   await expect(dialog).toContainText("Those slots are empty now");
   await dialog.getByRole("button", { name: "Send to the FM-1" }).click();
-  await expect.poll(() => logs(ed), { timeout: 30_000 }).toMatch(/sent Ochre: USER 1–10, on channels 1, 2, 3, 4, 5, 6/);
+  await expect.poll(() => logs(ed), { timeout: 30_000 }).toMatch(/sent Ochre: USER 1, USER 4, .*USER 28, on channels 1, 2, 3, 4, 5, 6/);
 
-  const sounds = (await pack.locator("tr").evaluateAll((rs) => rs.map((r) => r.getAttribute("data-sound")))) as string[];
   const u = await slots(ed);
-  expect(u.slice(0, 10).map((s) => s.name)).toEqual(sounds);
-  expect(u.slice(10).every((s) => !s.used)).toBe(true);
-  expect((await channels(ed)).map((c) => ENGINES[c.engine])).toEqual(["ANALOG", "PHYS", "VOICE", "SUPER", "VOICE", "DRUM"]);
-  await expect.poll(() => logs(ed)).toContain("pack: channel 3 (LEAD): USER 3 DESERT WAIL");
+  const bySlot = await pack.locator("tr[data-sound]").evaluateAll((rs) => rs.map((r) => [Number(/USER (\d+)/.exec(r.textContent ?? "")![1]), r.getAttribute("data-sound")]));
+  expect(u.filter((s) => s.used).map((s) => [s.slot + 1, s.name])).toEqual(bySlot.sort((a, b) => (a[0] as number) - (b[0] as number)));
+  expect((await channels(ed)).map((c) => ENGINES[c.engine])).toEqual(["ANALOG", "PHYS", "FM6", "PHYS", "VOICE", "DRUM"]);
+  await expect.poll(() => logs(ed)).toContain("pack: channel 3 (LEAD): USER 7 SAND DERVISH");
   // the Library's own list of user slots shows them too
-  await expect(ed.locator('tr[data-user="0"]')).toContainText("OCHRE SUB");
+  await expect(ed.locator('tr[data-user="0"]')).toContainText("BASALT SUB");
   expect(errors).toEqual([]);
 });
 
 test("three of Gunmetal's ten: only their slots change, only their channels load", async ({ context }) => {
   const ed = await open(context);
   const pack = ed.locator('.pack[data-pack="gunmetal"]');
-  await expect(pack.locator("tr")).toHaveCount(10);
+  await expect(pack.locator("tr[data-sound]")).toHaveCount(10);
   const before = await channels(ed);
   const own = () => ed.evaluate(async () => ((await (window as unknown as { nwEditor: { fm1: { readPresetJson(): Promise<{ name: string; engine: string }> } } })
     .nwEditor.fm1.readPresetJson())));
@@ -73,19 +76,53 @@ test("three of Gunmetal's ten: only their slots change, only their channels load
   await expect(pack.locator('[data-act="send-pack"]')).toHaveText("Send selected (3)");
   await pack.locator('[data-act="send-pack"]').click();
   const dialog = ed.getByRole("dialog");
-  await expect(dialog).toContainText("3 of Gunmetal's sounds go into USER 12, USER 15, USER 19");
-  await expect(dialog).toContainText("channels 2 ARP, 5 PAD load their sound; the other channels stay as they are");
+  await expect(dialog).toContainText("3 of Gunmetal's sounds go into USER 5, USER 14, USER 26");
+  await expect(dialog).toContainText("channels 2 MOTION, 5 PAD load their sound; the other channels stay as they are");
   await dialog.getByRole("button", { name: "Send to the FM-1" }).click();
-  await expect.poll(() => logs(ed), { timeout: 30_000 }).toMatch(/sent Gunmetal: USER 12, USER 15, USER 19, on channels 2, 5/);
+  await expect.poll(() => logs(ed), { timeout: 30_000 }).toMatch(/sent Gunmetal: USER 5, USER 14, USER 26, on channels 2, 5/);
 
   const u = await slots(ed);
-  expect(u.filter((s) => s.used).map((s) => [s.slot + 1, s.name])).toEqual([[12, "GATE STAB"], [15, "NEON DREAD"], [19, "TENSION RISER"]]);
+  expect(u.filter((s) => s.used).map((s) => [s.slot + 1, s.name])).toEqual([[5, "RUSH STUTTER"], [14, "STEEL HORIZON"], [26, "WARHEAD"]]);
   const after = await channels(ed);
   expect(ENGINES[after[1].engine]).toBe("SUPER");
   expect(ENGINES[after[4].engine]).toBe("SUPER");
   expect(ENGINES[before[1].engine]).not.toBe("SUPER");
-  await expect.poll(() => logs(ed)).toContain("pack: channel 5 (PAD): USER 15 NEON DREAD");
+  await expect.poll(() => logs(ed)).toContain("pack: channel 5 (PAD): USER 14 STEEL HORIZON");
   for (const c of [0, 2, 3, 5]) expect(after[c]).toEqual(before[c]);
   // the selected channel (1) has its own sound back, though each sound played on it on its way to its slot
   expect(await own()).toMatchObject({ name: mine.name, engine: mine.engine });
+});
+
+test("by type, across the packs: one sound from each, a search, only their slots change", async ({ context }) => {
+  const ed = await open(context);
+  await expect(ed.locator('.pack[data-pack="ochre"] tr[data-sound]')).toHaveCount(10);
+  await ed.locator('[data-view="type"]').click();
+  const list = ed.getByTestId("by-type");
+  await expect(list.locator("tr[data-sound]")).toHaveCount(30);
+  // the three basses first, by slot: Ochre's, Gunmetal's, Parallax's
+  await expect(list.locator("tr[data-sound]").first()).toHaveAttribute("data-sound", "BASALT SUB");
+  await expect(list.locator("tr[data-sound]").nth(1)).toContainText("Gunmetal · USER 2");
+  await expect(list.locator("tr.cathead").first()).toHaveText("Bass");
+  // a search narrows it; clearing it brings everything back
+  await ed.getByTestId("packs-search").fill("reese");
+  await expect(list.locator("tr[data-sound]")).toHaveCount(1);
+  await ed.getByTestId("packs-search").fill("");
+  await list.getByRole("button", { name: "None", exact: true }).click();
+  await expect(list.locator('[data-act="send-types"]')).toBeDisabled();
+  for (const [p, n] of [["ochre", "SAND DERVISH"], ["gunmetal", "REESE TORQUE"], ["parallax", "STAR SWEEP"]])
+    await list.locator(`tr[data-of="${p}"][data-sound="${n}"] input[type=checkbox]`).check();
+  await expect(list.locator('[data-act="send-types"]')).toHaveText("Send selected (3)");
+  await list.locator('[data-act="send-types"]').click();
+  const dialog = ed.getByRole("dialog");
+  await expect(dialog).toContainText("3 sounds from Ochre, Gunmetal, Parallax go into USER 7, USER 23, USER 30");
+  await expect(dialog).toContainText("channel 3 LEAD loads its sound");
+  await dialog.getByRole("button", { name: "Send to the FM-1" }).click();
+  await expect.poll(() => logs(ed), { timeout: 30_000 }).toMatch(/sent Ochre, Gunmetal, Parallax: USER 7, USER 23, USER 30, on channel 3/);
+  const u = await slots(ed);
+  expect(u.filter((s) => s.used).map((s) => [s.slot + 1, s.name])).toEqual([[7, "SAND DERVISH"], [23, "REESE TORQUE"], [30, "STAR SWEEP"]]);
+  expect(ENGINES[(await channels(ed))[2].engine]).toBe("FM6");
+  // the view is remembered
+  await ed.reload();
+  await ed.getByRole("tab", { name: "Library" }).click();
+  await expect(ed.getByTestId("by-type")).toBeVisible();
 });

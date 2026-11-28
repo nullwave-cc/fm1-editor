@@ -18,7 +18,7 @@ const EMU = resolve(process.env.FM1_EMU || "../fm1/app/build/emu");
 const MOUNT = "/fm1/emulator/";
 const BANK = resolve(process.env.SOUNDBANK_DIR || "../soundbank");
 const BANK_MOUNT = "/soundbank/";
-const BANK_RELEASE = "https://raw.githubusercontent.com/nullwave-cc/soundbank/1.1.0/";
+const BANK_RELEASE = "https://raw.githubusercontent.com/nullwave-cc/soundbank/1.2.0/";
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
   ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png",
