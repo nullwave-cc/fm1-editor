@@ -4,7 +4,7 @@
 // the follow (FOCUS, NAV, HELLO-FOCUS), and the preset library. The views (topbar.ts, channels.ts, sound.ts, ...)
 // draw from it and call it; it never touches the DOM.
 import {
-  CHANNELS, ENGINES, FileError, sendPack, type PackPlan, Fm1, focusTitle, GROUPS, HELLO_REASON, ID_ENGINE, ID_SHAPE_NOW, ID_WAVEFORM, LinkError, NAV,
+  CHANNELS, ENGINES, MOD_LEVEL_MATRIX, MOD_SLOTS, slotIds, FileError, sendPack, type PackPlan, Fm1, focusTitle, GROUPS, HELLO_REASON, ID_ENGINE, ID_SHAPE_NOW, ID_WAVEFORM, LinkError, NAV,
   type Capability, type FactoryPreset, type FileInfo, type HelloFocus, type Nav, type Param, type PresetJson, type State, ViewError, ParamError, type Views,
 } from "../protocol";
 import { accesses, find, wireOf, type Accesses } from "../transport/connect";
@@ -19,8 +19,7 @@ export interface LogLine { at: Date; text: string; err: boolean }
 
 export const SET_EVERY_MS = 33;
 export const GLOBAL_ID = 0xf000, ID_CLOCK = 0xf020;
-export const GROUP_TITLE: Record<string, string> = { osc: "OSC", filter: "FILTER", env: "ENV", lfo: "LFO", fx: "FX", mod: "MOD" };
-const PAGE_SIZE: Record<string, number> = { mod: 6 };           // (two mod slots a page: SRC, DEST, AMT twice)
+export const GROUP_TITLE: Record<string, string> = { osc: "OSC", filter: "FILTER", env: "ENV", lfo: "LFO", lfo2: "LFO 2", fx: "FX", mod: "MOD" };
 
 export class Editor {
   fm1: Fm1 | null = null;
@@ -89,6 +88,10 @@ export class Editor {
   get level(): "full" | "sound" | "files" | null { return this.fm1?.support?.level ?? null; }
   get canFollow(): boolean { return this.level === "full" && this.settings.follow; }
   get canSound(): boolean { return this.level === "full" || this.level === "sound"; }
+  /** editor_mod: the modulation's level (1: four slots and one LFO; 2 on: LFO 2, eight slots with VIA, the curves) */
+  get modLevel(): number { return this.fm1?.support?.mod ?? 1; }
+  /** this FM-1 has the eight slots, VIA, LFO 2 and the curves (editor_mod 2 on, and the ids are in its list) */
+  get modMatrix(): boolean { return this.modLevel >= MOD_LEVEL_MATRIX && this.byId.has(slotIds(MOD_SLOTS - 1)[3]); }
 
   setSettings(s: Partial<Settings>): void {
     this.settings = { ...this.settings, ...s };
@@ -293,9 +296,21 @@ export class Editor {
   inGroup(g: string): Param[] { return this.soundParams.filter((p) => p.group === g); }
   /** the group's pages of knobs: its parameters that can be set, eight at most a page (FOCUS) */
   pages(g: string): number[][] {
+    if (g === "mod") return this.modPages();
     const ids = this.inGroup(g).filter((p) => !p.readonly).map((p) => p.id);
-    const n = PAGE_SIZE[g] ?? 8, out: number[][] = [];
+    const n = 8, out: number[][] = [];
     for (let i = 0; i < ids.length; i += n) out.push(ids.slice(i, i + n));
+    return out.length ? out : [[]];
+  }
+  /** MOD's pages go by slot, as the FM-1's MOD 1..8 pages do: two slots a page, each its SRC, DEST, AMT (and VIA) */
+  private modPages(): number[][] {
+    const slots: number[][] = [];
+    for (let n = 0; n < MOD_SLOTS; n++) {
+      const ids = slotIds(n).filter((id) => { const p = this.byId.get(id); return p && !p.readonly && p.group === "mod"; });
+      if (ids.length >= 3) slots.push(ids);
+    }
+    const out: number[][] = [];
+    for (let i = 0; i < slots.length; i += 2) out.push([...slots[i], ...(slots[i + 1] ?? [])]);
     return out.length ? out : [[]];
   }
   focusIds(): number[] { return this.pages(this.group)[this.page] ?? []; }

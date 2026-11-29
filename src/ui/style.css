@@ -423,6 +423,9 @@ dialog .chplan select { appearance: none; background: none; border: 1px solid va
 .vizrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
 .viz { touch-action: none; cursor: default; overflow: visible; }
 .drawing svg.viz { height: auto; aspect-ratio: 520 / 120; }
+.drawing[data-viz] .cap { white-space: normal; max-width: 300px; }
+.drawing[data-viz] .cap span { display: block; }
+.drawing[data-viz] .cap span.ro { color: var(--text); }
 .viz .zone { stroke: var(--edge); stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
 .viz .fill { fill: color-mix(in srgb, var(--red) 12%, transparent); stroke: none; }
 .viz .wv.off { stroke: var(--faint); stroke-dasharray: 4 4; }
@@ -432,17 +435,67 @@ dialog .chplan select { appearance: none; background: none; border: 1px solid va
 .viz .hnd:hover circle:not(.hit), .viz .hnd:focus-visible circle:not(.hit) { fill: var(--red); }
 .viz.dragging, .viz.dragging .hnd { cursor: grabbing; }
 .viz .dot { fill: var(--fg); }
-.modgrid { margin: 4px 0 18px; }
-.grid2 { border-collapse: separate; border-spacing: 4px; font: 11px var(--mono); }
-.grid2 th { color: var(--faint); font-weight: 400; letter-spacing: .06em; padding: 0 6px; text-align: center; }
-.grid2 tbody th { text-align: right; }
-.mc { position: relative; width: 56px; height: 40px; border: 1px solid var(--edge); border-radius: 6px; cursor: ns-resize; overflow: hidden; touch-action: none; }
-.mc:hover, .mc:focus-visible { border-color: var(--fg); outline: none; }
-.mc.on { border-color: var(--red); }
-.mc.full { opacity: .45; cursor: not-allowed; }
-.mc .bar { position: absolute; left: 0; right: 0; bottom: 50%; height: calc(var(--a) * 50%); background: var(--red); opacity: .8; }
-.mc .bar.neg { bottom: auto; top: 50%; }
-.mc .n { position: relative; z-index: 1; display: block; text-align: center; line-height: 38px; color: var(--fg); }
+.viz .loop { fill: none; stroke: var(--red); stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+
+/* ------------------------------------------------------------------ the MOD page (modmatrix.ts): sources by targets */
+.modmatrix { margin: 4px 0 18px; }
+.mxwrap { overflow-x: auto; margin: 0 -4px 6px; padding: 0 4px 4px; }
+.mx { border-collapse: separate; border-spacing: 0; font: 11px var(--mono); }
+.mx th { color: var(--faint); font-weight: 400; letter-spacing: .06em; padding: 0 4px; text-align: center; white-space: nowrap; }
+.mx thead tr.fam th { color: var(--dim); text-transform: uppercase; font-size: 10px; letter-spacing: .12em; padding-bottom: 2px; border-bottom: 1px solid var(--edge); }
+.mx thead tr.fam th + th { border-left: 1px solid var(--edge); }
+.mx thead tr:last-child th { height: 40px; vertical-align: bottom; padding-bottom: 6px; line-height: 1.2; }
+.mx thead th span { display: block; color: var(--text); }
+.mx thead th small { display: block; font-size: 9px; color: var(--faint); max-width: 44px; overflow: hidden; text-overflow: ellipsis; }
+.mx tbody th { text-align: right; padding-right: 10px; color: var(--text); }
+.mx th.na, .mx th.na span { color: var(--edge); }
+.mx .f0 { border-left: 1px solid var(--edge); }
+.mc { position: relative; width: 44px; min-width: 44px; height: 38px; padding: 0; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); cursor: ns-resize; touch-action: none; vertical-align: middle; }
+.mc::before { content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 1px; margin-left: -1px; background: var(--edge); }
+.mc:hover, .mc:focus-visible { background: color-mix(in srgb, var(--fg) 6%, transparent); outline: none; }
+.mc:focus-visible { box-shadow: inset 0 0 0 1px var(--fg); }
+.mc.on::before { display: none; }
+.mc.picked { box-shadow: inset 0 0 0 1px var(--red); }
+.mc.full { cursor: not-allowed; }
+.mc.na { cursor: default; background: repeating-linear-gradient(135deg, transparent 0 5px, var(--line) 5px 6px); }
+.mc.na::before { display: none; }
+.mc.drag { background: color-mix(in srgb, var(--red) 8%, transparent); }
+.mc .stack { position: absolute; inset: 3px 2px; display: flex; gap: 2px; justify-content: center; }
+.mc .rt { position: relative; flex: 1; max-width: 14px; }
+.mc .rt .bar { position: absolute; left: 50%; width: 3px; margin-left: -1.5px; bottom: 50%; height: calc(var(--a) * 50%); min-height: 2px; background: var(--red); }
+.mc .rt.neg .bar { bottom: auto; top: 50%; background: var(--fg); }
+.mc .rt.sel .bar { width: 5px; margin-left: -2.5px; }
+.mc .rt .n { position: absolute; left: 50%; transform: translateX(-50%); bottom: -2px; font-size: 9px; color: var(--dim); line-height: 1; }
+.mc .rt.neg .n { bottom: auto; top: -2px; }
+.mc .rt .via { position: absolute; left: 50%; transform: translateX(-50%); top: -2px; font-size: 8px; letter-spacing: .04em; color: var(--red); line-height: 1; }
+.mc .rt.neg .via { top: auto; bottom: -2px; color: var(--fg); }
+.mc .stack:has(.rt:nth-child(2)) .rt .n { display: none; }
+.needs-mod { font: 12px var(--mono); color: var(--dim); border-left: 2px solid var(--red); padding: 2px 0 2px 10px; margin: 4px 0 12px; max-width: 760px; }
+.slotshead { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; }
+.slotshead h3 { font: 12px var(--mono); letter-spacing: .08em; color: var(--faint); font-weight: 400; text-transform: uppercase; }
+.slots { display: grid; max-width: 900px; }
+.slot { display: grid; grid-template-columns: 4.5em minmax(8em, 1fr) minmax(9em, 1.2fr) minmax(160px, 2fr) auto; gap: 6px 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--edge); }
+.slots.via .slot { grid-template-columns: 4.5em minmax(8em, 1fr) minmax(9em, 1.2fr) minmax(160px, 2fr) minmax(6em, .8fr) auto; }
+.slot .n { font: 12px var(--mono); color: var(--faint); white-space: nowrap; }
+.slot.k .n { color: var(--red); }
+.slot.sel { background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.slot.sel .n::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--red); margin-right: 6px; vertical-align: 1px; }
+.slot.free select, .slot.free .amt { color: var(--faint); }
+.slot .f { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.slot .f > span:first-child { font: 10px var(--mono); letter-spacing: .08em; color: var(--faint); }
+.slot select { appearance: none; background: none; border: 1px solid var(--edge); border-radius: 999px; height: 28px; padding: 0 12px; font: 12px var(--mono); color: var(--fg); cursor: pointer; min-width: 0; width: 100%; }
+.slot option:disabled { color: var(--faint); }
+.slot input[type=range] { flex: 1; min-width: 80px; accent-color: var(--red); }
+.slot .amt { font: 12px var(--mono); color: var(--fg); width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  /* a phone: the matrix steps aside, the slot list is the routes (the used ones and one free one to add to) */
+  .mxwrap { display: none; }
+  .slot, .slots.via .slot { grid-template-columns: 1fr 1fr; padding: 10px 0; }
+  .slot .n { grid-column: 1 / -1; }
+  .slot .f.a { grid-column: 1 / -1; }
+  .slot.spare { display: none; }
+  .slot [data-act="clear"] { justify-self: start; }
+}
 
 /* ------------------------------------------------------- friendlier, everywhere */
 .groups button { min-height: 32px; }

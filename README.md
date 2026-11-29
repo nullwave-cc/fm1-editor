@@ -12,7 +12,7 @@ firmware's browser emulator open in another tab of the same site, and:
 
 - shows every parameter of the selected channel, grouped as the firmware describes them (osc, filter, env, lfo, fx,
   mod), live in both directions;
-- draws the oscillator from the firmware's waveform hint and live shape, the envelopes, and the four mod slots;
+- draws the oscillator from the firmware's waveform hint and live shape, the envelopes with their curves, both LFOs, and the mod slots as a matrix of sources by targets (eight slots with VIA from nullwave 0.1.4, four before);
 - tells the FM-1 which panel is open, so its knobs set it and its keys play the channel shown; the FM-1's buttons on
   its EDITOR page move the editor's channel and pages;
 - shows what the FM-1 is doing (transport, tempo, bar and step, scene, battery) and each channel's engine, sound,

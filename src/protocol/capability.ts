@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 nullwave contributors
 // 0x60 capability query (fm1-base docs/COMPANION.md): what this FM-1 runs and has. The editor checks the extras tag
-// editor=nullwave/N first (docs/EDITOR-PROTOCOL.md): 2 has the editor's follow (0x74..0x76).
+// editor=nullwave/N first (docs/EDITOR-PROTOCOL.md): 2 has the editor's follow (0x74..0x76), 3 the views; then
+// editor_mod=M, the modulation's level (none or 1: four slots, one LFO; 2: LFO 2, eight slots with VIA, the new
+// sources and targets, the envelopes' curves; 3, 4: more parameter ids), which never changes what an editor of
+// nullwave/3 reads.
 import { Reader } from "./bytes";
 
 export const SERVICES = ["capability query", "files", "parameters", "backup", "mirror", "screen reader",
@@ -73,34 +76,45 @@ export function editorCommands(cap: Capability): Record<number, number> {
   return out;
 }
 
+/** editor_mod=M: the modulation's level, 1 without the tag */
+export function editorMod(cap: Capability): number {
+  const m = /^(\d+)$/.exec((cap.extras.editor_mod || "").trim());
+  return m ? Math.max(1, Number(m[1])) : 1;
+}
+/** the modulation level from which LFO 2, eight slots with VIA, the new sources and targets and the curves are there */
+export const MOD_LEVEL_MATRIX = 2;
+
 export interface EditorSupport {
-  /** "full": nullwave/2 or 3, the follow (and with 3, the views); "sound": nullwave/1, no follow; "files": not nullwave or newer */
+  /** "full": nullwave/2 or newer, the follow (and from 3, the views); "sound": nullwave/1, no follow; "files": not nullwave */
   level: "full" | "sound" | "files";
   version: number;
   why: string;
   /** nullwave's commands and the version the editor speaks to each (the lower of the firmware's and its own) */
   cmds: Record<number, number>;
+  /** editor_mod: the modulation's level (1: four slots and one LFO) */
+  mod: number;
 }
 /** the highest version of each nullwave command this editor speaks */
 export const EDITOR_SPEAKS: Record<number, number> = { 0x70: 2, 0x71: 2, 0x72: 1, 0x73: 1, 0x74: 1, 0x75: 1, 0x76: 1 };
 
-/** what this editor can do with this firmware, by its extras tag editor=nullwave/N */
+/** what this editor can do with this firmware, by its extras tag editor=nullwave/N. A newer protocol than this
+ *  editor's is used in full for the commands this editor knows (each at the lower of the two versions): never files only */
 export function editorSupport(cap: Capability): EditorSupport {
   const tag = cap.extras.editor || "";
   const m = /^([a-z0-9_-]+)\/(\d+)$/i.exec(tag);
   if (!m || m[1].toLowerCase() !== EDITOR_TAG)
-    return { level: "files", version: 0, why: tag ? `the firmware's editor is ${tag}, not nullwave` : "the firmware names no editor", cmds: {} };
-  const v = Number(m[2]);
+    return { level: "files", version: 0, why: tag ? `the firmware's editor is ${tag}, not nullwave` : "the firmware names no editor", cmds: {}, mod: 1 };
+  const v = Number(m[2]), mod = editorMod(cap);
   const fw = editorCommands(cap), cmds: Record<number, number> = {};
   for (const [c, n] of Object.entries(fw)) if (EDITOR_SPEAKS[Number(c)]) cmds[Number(c)] = Math.min(n, EDITOR_SPEAKS[Number(c)]);
-  if (v === EDITOR_VERSION) {
+  if (v >= EDITOR_VERSION) {
     // (no editor_cmds: every command at version 1)
     if (!Object.keys(cmds).length) for (const c of Object.keys(EDITOR_SPEAKS)) cmds[Number(c)] = 1;
-    return { level: "full", version: v, why: "", cmds };
+    const why = v > EDITOR_VERSION ? `firmware with editor=nullwave/${v}, newer than this editor (nullwave/${EDITOR_VERSION}): what this editor knows works; reload the page for the newest editor` : "";
+    return { level: "full", version: v, why, cmds, mod };
   }
-  if (v === 2) return { level: "full", version: v, why: "firmware with editor=nullwave/2: no views (transport, patterns, song, preset lists); update the firmware", cmds: { 0x74: 1, 0x75: 1, 0x76: 1 } };
-  if (v < 2) return { level: "sound", version: v, why: `firmware with editor=nullwave/${v}: no follow and no views; update the firmware`, cmds: {} };
-  return { level: "files", version: v, why: `firmware with editor=nullwave/${v} is newer than this editor (nullwave/${EDITOR_VERSION}): reload the page for the new editor`, cmds: {} };
+  if (v === 2) return { level: "full", version: v, why: "firmware with editor=nullwave/2: no views (transport, patterns, song, preset lists); update the firmware", cmds: { 0x74: 1, 0x75: 1, 0x76: 1 }, mod };
+  return { level: "sound", version: v, why: `firmware with editor=nullwave/${v}: no follow and no views; update the firmware`, cmds: {}, mod };
 }
 
 export const hasService = (cap: Capability, bit: number): boolean => ((cap.bits >>> bit) & 1) === 1;

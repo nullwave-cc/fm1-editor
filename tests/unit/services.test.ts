@@ -45,7 +45,9 @@ describe("0x60 capability", () => {
     expect(editorSupport(cap("nullwave/2")).level).toBe("full");
     expect(editorSupport(cap("nullwave/1")).level).toBe("sound");
     expect(editorSupport(cap("nullwave/3")).level).toBe("full");
-    expect(editorSupport(cap("nullwave/4")).level).toBe("files");
+    // (a newer protocol: what this editor knows works, never files only)
+    expect(editorSupport(cap("nullwave/4")).level).toBe("full");
+    expect(editorSupport(cap("nullwave/4")).why).toMatch(/newer than this editor/);
     expect(editorSupport(cap("other/7")).level).toBe("files");
     expect(editorSupport(cap()).level).toBe("files");
   });

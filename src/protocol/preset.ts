@@ -9,7 +9,7 @@
 // A value goes by its id, never by its place: an id a firmware does not know is skipped, one left out keeps the
 // engine preset's value, and a later version only adds fields after these.
 import { ascii, i16, Reader, u16 } from "./bytes";
-import { ENGINES, isModId, MOD_AMT_MAX, MOD_AMT_MIN, MOD_SLOTS, MOD_SOURCES, MOD_TARGETS, modIds } from "./ids";
+import { ENGINES, isModId, MOD_AMT_MAX, MOD_AMT_MIN, MOD_SLOTS, MOD_SOURCES, MOD_TARGETS, MOD_VIAS, modIds, sourceIndex, targetIndex, viaId, viaIndex } from "./ids";
 
 export const PRESET_MAGIC = "NWPR";
 export const PRESET_VERSION = 1;
@@ -72,6 +72,7 @@ export function decodePreset(b: Uint8Array): DevicePreset {
 }
 
 // ---------------------------------------------------------------- the JSON library
+export interface PresetMod { src: string; dst: string; amt: number; via?: string }
 export interface PresetJson {
   format: "nullwave-preset";
   version: 1;
@@ -81,7 +82,8 @@ export interface PresetJson {
   /** what the sound is for, in a sound pack: bass, motion, lead, keys, pad, drums, texture, drone, hit, fx */
   category?: string;
   params: Record<string, number>;
-  mods?: Array<{ src: string; dst: string; amt: number }>;
+  /** the slots in order, up to eight (a slot left out: off); via only when not OFF */
+  mods?: PresetMod[];
   fm6?: string;
 }
 
@@ -106,7 +108,9 @@ export function parsePresetJson(text: string): PresetJson {
   if (Array.isArray(o.mods))
     for (const m of o.mods.slice(0, MOD_SLOTS) as Array<Record<string, unknown>>) {
       if (!m || typeof m !== "object") continue;
-      mods.push({ src: String(m.src ?? "OFF"), dst: String(m.dst ?? "OFF"), amt: Number(m.amt ?? 0) || 0 });
+      const mod: PresetMod = { src: String(m.src ?? "OFF"), dst: String(m.dst ?? "OFF"), amt: Number(m.amt ?? 0) || 0 };
+      if (typeof m.via === "string" && m.via && m.via.toUpperCase() !== "OFF") mod.via = m.via;
+      mods.push(mod);
     }
   const out: PresetJson = { format: "nullwave-preset", version: 1, name: String(o.name ?? "").slice(0, NAME_MAX),
     engine: o.engine, tags: Array.isArray(o.tags) ? o.tags.filter((t) => typeof t === "string") : [], params, mods };
@@ -116,7 +120,7 @@ export function parsePresetJson(text: string): PresetJson {
 }
 
 /** JSON -> the device format: the engine by its index, each param an id/value pair, then each mod slot as the ids
- *  of its SRC, DEST and AMT (a slot left out: off) */
+ *  of its SRC, DEST, AMT and VIA (all eight; a slot left out: off; an older FM-1 skips the ids it does not know) */
 export function jsonToDevice(j: PresetJson, { flags = FLAG_PLAY, slot = 0 } = {}): DevicePreset {
   const engine = ENGINES.indexOf(j.engine);
   if (engine < 0) throw new PresetError(`unknown engine ${j.engine}`);
@@ -125,12 +129,14 @@ export function jsonToDevice(j: PresetJson, { flags = FLAG_PLAY, slot = 0 } = {}
   const mods = j.mods ?? [];
   for (let n = 0; n < MOD_SLOTS; n++) {
     const m = mods[n], [s, d, a] = modIds(n);
-    const src = m ? MOD_SOURCES.indexOf(m.src.toUpperCase()) : 0, dst = m ? MOD_TARGETS.indexOf(m.dst.toUpperCase()) : 0;
+    const src = m ? sourceIndex(m.src) : 0, dst = m ? targetIndex(m.dst) : 0, via = m?.via ? viaIndex(m.via) : 0;
     if (src < 0) throw new PresetError(`mod ${n + 1}: unknown source ${m!.src}`);
     if (dst < 0) throw new PresetError(`mod ${n + 1}: unknown target ${m!.dst}`);
+    if (via < 0) throw new PresetError(`mod ${n + 1}: unknown via ${m!.via}`);
     values.set(s, src);
     values.set(d, dst);
     values.set(a, m ? Math.max(MOD_AMT_MIN, Math.min(MOD_AMT_MAX, Math.round(m.amt))) : 0);
+    values.set(viaId(n), via);
   }
   let fm6: Uint8Array | null = null;
   if (j.fm6) {
@@ -140,17 +146,19 @@ export function jsonToDevice(j: PresetJson, { flags = FLAG_PLAY, slot = 0 } = {}
   return { version: PRESET_VERSION, engine, flags, slot, name: deviceName(j.name), values: [...values], fm6 };
 }
 
-/** the device format -> JSON (a mod slot that is OFF to OFF is left out) */
+/** the device format -> JSON (the slots the preset carries, in order; the OFF ones at the end left out) */
 export function deviceToJson(p: DevicePreset, tags: string[] = []): PresetJson {
   const params: Record<string, number> = {};
   const v = new Map(p.values);
   for (const [id, value] of p.values) if (!isModId(id)) params[String(id)] = value;
-  const mods: NonNullable<PresetJson["mods"]> = [];
+  const mods: PresetMod[] = [];
   for (let n = 0; n < MOD_SLOTS; n++) {
     const [s, d, a] = modIds(n);
     if (!v.has(s) && !v.has(d)) continue;
-    const src = v.get(s) ?? 0, dst = v.get(d) ?? 0;
-    mods.push({ src: MOD_SOURCES[src] ?? "OFF", dst: MOD_TARGETS[dst] ?? "OFF", amt: v.get(a) ?? 0 });
+    const src = v.get(s) ?? 0, dst = v.get(d) ?? 0, via = v.get(viaId(n)) ?? 0;
+    const mod: PresetMod = { src: MOD_SOURCES[src] ?? "OFF", dst: MOD_TARGETS[dst] ?? "OFF", amt: v.get(a) ?? 0 };
+    if (via > 0 && MOD_VIAS[via]) mod.via = MOD_VIAS[via];
+    mods.push(mod);
   }
   while (mods.length && mods[mods.length - 1].src === "OFF" && mods[mods.length - 1].dst === "OFF") mods.pop();
   const out: PresetJson = { format: "nullwave-preset", version: 1, name: p.name, engine: ENGINES[p.engine] ?? String(p.engine),
