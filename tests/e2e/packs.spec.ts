@@ -98,7 +98,7 @@ test("by type, across the packs: one sound from each, a search, only their slots
   await expect(ed.locator('.pack[data-pack="ochre"] tr[data-sound]')).toHaveCount(10);
   await ed.locator('[data-view="type"]').click();
   const list = ed.getByTestId("by-type");
-  await expect(list.locator("tr[data-sound]")).toHaveCount(30);
+  await expect(list.locator("tr[data-sound]")).toHaveCount(40);                 // (the four packs: Rainlight unticked, no slots of its own)
   // the three basses first, by slot: Ochre's, Gunmetal's, Parallax's
   await expect(list.locator("tr[data-sound]").first()).toHaveAttribute("data-sound", "BASALT SUB");
   await expect(list.locator("tr[data-sound]").nth(1)).toContainText("Gunmetal · USER 2");
@@ -115,7 +115,8 @@ test("by type, across the packs: one sound from each, a search, only their slots
   await list.locator('[data-act="send-types"]').click();
   const dialog = ed.getByRole("dialog");
   await expect(dialog).toContainText("3 sounds from Ochre, Gunmetal, Parallax go into USER 7, USER 23, USER 30");
-  await expect(dialog).toContainText("channel 3 LEAD loads its sound");
+  await expect(dialog.getByTestId("channel-plan").locator("select")).toHaveCount(1);
+  await expect(dialog.locator('select[data-channel="3"]')).toHaveValue("ochre:2");
   await dialog.getByRole("button", { name: "Send to the FM-1" }).click();
   await expect.poll(() => logs(ed), { timeout: 30_000 }).toMatch(/sent Ochre, Gunmetal, Parallax: USER 7, USER 23, USER 30, on channel 3/);
   const u = await slots(ed);
@@ -125,4 +126,38 @@ test("by type, across the packs: one sound from each, a search, only their slots
   await ed.reload();
   await ed.getByRole("tab", { name: "Library" }).click();
   await expect(ed.getByTestId("by-type")).toBeVisible();
+});
+
+test("two whole packs at once: every slot written, one sound a channel, chosen in the dialog", async ({ context }) => {
+  const ed = await open(context);
+  await expect(ed.locator('.pack[data-pack="parallax"] tr[data-sound]')).toHaveCount(10);
+  await ed.locator('.pack[data-pack="parallax"]').getByRole("button", { name: "None", exact: true }).click();
+  await ed.locator('[data-view="type"]').click();
+  const list = ed.getByTestId("by-type");
+  await expect(list.locator('[data-act="send-types"]')).toHaveText("Send selected (20)");
+  await list.locator('[data-act="send-types"]').click();
+  let dialog = ed.getByRole("dialog");
+  const plan = dialog.getByTestId("channel-plan");
+  // each channel: the first sound made for it by slot (Ochre's), the others to choose from, or keep
+  await expect(plan.locator("select")).toHaveCount(6);
+  await expect(plan.locator('select[data-channel="1"]')).toHaveValue("ochre:0");
+  await expect(plan.locator('select[data-channel="1"] option')).toHaveText(["BASALT SUB · Ochre", "SCREAM GROWL · Gunmetal", "keep its sound"]);
+  await expect(plan).toContainText("CH 1 BASS");
+  await dialog.getByRole("button", { name: "Send to the FM-1" }).click();
+  await expect.poll(() => logs(ed), { timeout: 60_000 }).toMatch(/sent Ochre, Gunmetal: .*, on channels 1, 2, 3, 4, 5, 6/);
+  const u = await slots(ed);
+  expect(u.filter((s) => s.used).map((s) => s.slot + 1)).toEqual([1, 2, 4, 5, 7, 8, 10, 11, 13, 14, 16, 17, 19, 20, 22, 23, 25, 26, 28, 29]);
+  expect((await channels(ed)).map((c) => ENGINES[c.engine])).toEqual(["ANALOG", "PHYS", "FM6", "PHYS", "VOICE", "DRUM"]);
+
+  // again, channel 1 from Gunmetal, channel 2 kept as it is
+  const before = await channels(ed);
+  await list.locator('[data-act="send-types"]').click();
+  dialog = ed.getByRole("dialog");
+  await dialog.locator('select[data-channel="1"]').selectOption("gunmetal:0");
+  await dialog.locator('select[data-channel="2"]').selectOption("");
+  await dialog.getByRole("button", { name: "Send to the FM-1" }).click();
+  await expect.poll(() => logs(ed), { timeout: 60_000 }).toMatch(/sent Ochre, Gunmetal: .*, on channels 1, 3, 4, 5, 6$/m);
+  const after = await channels(ed);
+  expect(ENGINES[after[0].engine]).toBe("FM6");
+  expect(after[1]).toEqual(before[1]);
 });

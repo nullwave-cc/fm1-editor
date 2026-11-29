@@ -132,9 +132,12 @@ test("the editor drives the emulated FM-1", async ({ context }) => {
   expect(name.startsWith(`nullwave-${identity}-`)).toBe(true);
   await expect(ed.getByTestId("log")).toContainText(/backed up \d+ files/);
 
-  // Pattern shows its grid
+  // Pattern shows its piano roll, and the step grid a click away
   await ed.getByRole("tab", { name: "Pattern" }).click();
+  await expect(ed.locator("#panel-pattern .rgrid")).toBeVisible();
+  await ed.locator('#panel-pattern [data-view="steps"]').click();
   await expect(ed.locator("#panel-pattern .grid")).toBeVisible();
+  await ed.locator('#panel-pattern [data-view="roll"]').click();
   expect(errors).toEqual([]);
 });
 
@@ -232,6 +235,7 @@ test("the views: state, steps, scenes, the song, factory presets", async ({ cont
 
   // STEPS: a note put on step 1, its velocity changed, read back from the FM-1
   await ed.getByRole("tab", { name: "Pattern" }).click();
+  await ed.locator('[data-view="steps"]').click();                     // (the step grid: a bar at a time)
   await ed.locator('.cell[data-step="0"]').click();
   await expect(ed.getByTestId("pattern-status")).toContainText("written: channel 1, bar 1, 1 note");
   const vel = ed.getByTestId("step-editor").getByLabel("velocity");
@@ -359,6 +363,7 @@ test("v3: transport from the editor, tempo, scenes launched, mode, globals, kit 
   await ed.locator(".strip[data-ch='5'] .sel").click();
   await expect(ed.locator(".strip[data-ch='5']")).toHaveAttribute("aria-selected", "true");
   await ed.getByRole("tab", { name: "Pattern" }).click();
+  await ed.locator('[data-view="steps"]').click();
   const lanes = ed.getByTestId("lanes");
   await expect(lanes.locator(".lane")).toHaveText(["KICK", "SNARE", "CLAP", "HATCL", "HATOP", "TOM", "RIM", "BELL"]);
   await lanes.locator('.lc[data-lane="1"][data-step="4"]').click();

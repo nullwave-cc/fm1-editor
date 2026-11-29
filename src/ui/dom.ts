@@ -58,10 +58,10 @@ export function pickFiles(accept: string, multiple = false): Promise<File[]> {
 }
 
 /** asks once before anything is written to the FM-1's flash: -> true to go on */
-export function confirmWrite(title: string, text: string, go = "Write to the FM-1"): Promise<boolean> {
+export function confirmWrite(title: string, text: string, go = "Write to the FM-1", extra?: HTMLElement): Promise<boolean> {
   return new Promise((resolve) => {
     const d = h("dialog", { "aria-labelledby": "dlg-t" },
-      h("h2", { id: "dlg-t" }, title), h("p", {}, text),
+      h("h2", { id: "dlg-t" }, title), h("p", {}, text), extra ?? null,
       h("div", { class: "row" },
         h("button", { class: "btn", type: "button", value: "no" }, "Cancel"),
         h("button", { class: "btn solid", type: "button", value: "yes" }, go)));

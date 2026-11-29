@@ -4,8 +4,8 @@
 // opened from this computer, shown by pack or by type across the packs, with a search. A sound plays on the selected channel or goes into the editor's presets; a pack, or the
 // sounds ticked in it, goes into the FM-1's user slots (each in its own slot) and, if asked, onto channels 1-6.
 import {
-  CATEGORIES, CHANNELS, matchSound, slotOfSound, overwritten, parsePackJson, planPack, planPacks, readUserSlots, soundsByCategory, TR, USER_SLOTS,
-  type Pack, type PackPlan,
+  CATEGORIES, CHANNELS, channelChoices, matchSound, slotOfSound, overwritten, parsePackJson, planPack, planPacks, readUserSlots, soundsByCategory, TR, USER_SLOTS,
+  type ChannelChoice, type Pack, type PackPick, type PackPlan,
 } from "../protocol";
 import { confirmWrite, download, h, pickFiles } from "./dom";
 import type { Editor } from "./editor";
@@ -14,7 +14,14 @@ import type { Editor } from "./editor";
 export const SOUNDBANK_URL: string = __SOUNDBANK_URL__;
 
 interface IndexEntry { name: string; title?: string; kind?: string; used_by?: string[]; path: string; files?: string[] }
-interface Shown { pack: Pack; raw: string; from: string; picked: Set<number>; start: number; channels: boolean }
+interface Shown { pack: Pack; raw: string; from: string; picked: Set<number>; start: number; channels: boolean; startSet?: boolean }
+
+/** a pack without slots of its own: where it goes by default, the first run of empty user slots long enough (else its
+ *  own first_slot) */
+export function freeStart(used: boolean[], n: number, fallback: number): number {
+  for (let a = 0; a + n <= used.length; a++) if (used.slice(a, a + n).every((u) => !u)) return a + 1;
+  return fallback;
+}
 type View = "pack" | "type";
 const VIEW_KEY = "nullwave-editor-packs-view";
 const loadView = (): View => { try { return localStorage.getItem(VIEW_KEY) === "type" ? "type" : "pack"; } catch { return "pack"; } };
@@ -61,7 +68,8 @@ export function packs(ed: Editor): HTMLElement {
 
   const add = (pack: Pack, raw: string, from: string) => {
     const at = shown.findIndex((s) => s.pack.name === pack.name && s.from === from);
-    const s: Shown = { pack, raw, from, picked: new Set(pack.sounds.map((_, i) => i)), start: pack.firstSlot, channels: true };
+    // (a pack with slots of its own starts all ticked; one without starts with none: it would land on another's slots)
+    const s: Shown = { pack, raw, from, picked: new Set(pack.slots ? pack.sounds.map((_, i) => i) : []), start: pack.firstSlot, channels: true };
     if (at >= 0) shown[at] = s; else shown.push(s);
   };
 
@@ -95,10 +103,13 @@ export function packs(ed: Editor): HTMLElement {
     try { await ed.sendPreset(s.pack.sounds[i]); } catch (e) { ed.fail("playing the sound", e); }
   };
 
-  const confirmText = (what: string, plan: PackPlan, held: Array<{ slot: number; name: string }>): string => {
+  /** chosen: the channels are chosen below the text (this many left as they are), null: as the plan has them */
+  const confirmText = (what: string, plan: PackPlan, held: Array<{ slot: number; name: string }>, chosen: number | null = null): string => {
     const parts = [`${what} go into ${slotList(plan.slots.map((x) => x.slot))}, in the FM-1's flash.`];
     parts.push(held.length ? `Holding something now, and replaced: ${held.map((u) => `USER ${u.slot + 1} ${u.name}`).join(", ")}.` : "Those slots are empty now.");
-    if (plan.channels.length) {
+    if (chosen !== null)
+      parts.push(`Then each channel below loads the sound shown${chosen ? "; the other channels stay as they are" : ""}.`);
+    else if (plan.channels.length) {
       const chs = plan.channels.map((c) => `${c.channel + 1}${c.role ? ` ${c.role}` : ""}`);
       const left = CHANNELS - plan.channels.length;
       parts.push(`Then channel${chs.length > 1 ? "s" : ""} ${chs.join(", ")} load${chs.length > 1 ? "" : "s"} ${chs.length > 1 ? "their" : "its"} sound${left ? "; the other channels stay as they are" : ""}.`);
@@ -111,6 +122,7 @@ export function packs(ed: Editor): HTMLElement {
     const fm1 = ed.fm1;
     if (working || !fm1 || !ed.views) return;
     let plan: PackPlan, title: string, what: string, done: string;
+    let picks: PackPick[] = [], choices: ChannelChoice[] = [];
     try {
       if (s) {
         plan = planPack(s.pack, { start: s.start, channels: s.channels, only: s.picked });
@@ -120,7 +132,9 @@ export function packs(ed: Editor): HTMLElement {
         done = s.pack.title;
       } else {
         const from = shown.filter((x) => x.picked.size);
-        plan = planPacks(from.map((x) => ({ pack: x.pack, start: x.start, only: x.picked })), { channels: allChannels });
+        picks = from.map((x) => ({ pack: x.pack, start: x.start, only: x.picked }));
+        plan = planPacks(picks, { channels: false });            // (the slots; the channels as chosen in the dialog)
+        choices = allChannels ? channelChoices(picks) : [];
         title = `Send ${plan.slots.length} sound${plan.slots.length > 1 ? "s" : ""} to the FM-1?`;
         what = `${plan.slots.length} sound${plan.slots.length > 1 ? "s" : ""} from ${from.map((x) => x.pack.title).join(", ")}`;
         done = from.map((x) => x.pack.title).join(", ");
@@ -132,7 +146,18 @@ export function packs(ed: Editor): HTMLElement {
       const st = await fm1.views.state();
       if (st.transport & TR.PLAYING) { ed.log("the FM-1 is playing: stop it first, then send the pack", true); return; }
       const held = overwritten(plan, await readUserSlots(fm1));
-      if (!(await confirmWrite(title, confirmText(what, plan, held), "Send to the FM-1"))) return;
+      // several packs: one choice a channel, the first sound made for it by user slot unless changed here
+      const sel = new Map<number, HTMLSelectElement>();
+      const extra = choices.length ? h("div", { class: "chplan", "data-testid": "channel-plan" }, ...choices.map((c) => {
+        const box = h("select", { "aria-label": `Channel ${c.channel + 1}`, "data-channel": c.channel + 1 },
+          ...c.options.map((o) => h("option", { value: o.id }, `${o.name} · ${o.pack.title}`)), h("option", { value: "" }, "keep its sound"));
+        sel.set(c.channel, box);
+        return h("label", { class: "opt" }, h("span", { class: "chn" }, `CH ${c.channel + 1} ${c.role}`), box);
+      })) : undefined;
+      const text = confirmText(what, plan, held, choices.length ? CHANNELS - choices.length : null);
+      if (!(await confirmWrite(title, text, "Send to the FM-1", extra))) return;
+      if (choices.length)
+        plan = planPacks(picks, { channels: true, choose: new Map([...sel].map(([ch, box]) => [ch, box.value || null])) });
       prog.hidden = false; prog.value = 0;
       await ed.sendPack(plan, (d, t) => { prog.value = t ? d / t : 0; });
       ed.log(`sent ${done}: ${slotList(plan.slots.map((x) => x.slot))}${plan.channels.length ? `, on channel${plan.channels.length > 1 ? "s" : ""} ${plan.channels.map((c) => c.channel + 1).join(", ")}` : ""}`);
@@ -175,7 +200,7 @@ export function packs(ed: Editor): HTMLElement {
     const start = h("select", { "aria-label": "Start slot", "data-testid": "pack-start" },
       ...Array.from({ length: USER_SLOTS - n + 1 }, (_, k) => h("option", { value: k + 1 }, `USER ${k + 1}`)));
     start.value = String(s.start);
-    start.addEventListener("change", () => { s.start = Number(start.value); render(); });
+    start.addEventListener("change", () => { s.start = Number(start.value); s.startSet = true; render(); });
     const chBox = h("input", { type: "checkbox", checked: s.channels, "data-testid": "pack-channels" });
     chBox.addEventListener("change", () => { s.channels = chBox.checked; });
     if (query && !rows.length) return "";
@@ -183,6 +208,7 @@ export function packs(ed: Editor): HTMLElement {
     return h("div", { class: "pack", "data-pack": p.name },
       h("h4", {}, p.title, s.from === "file" ? h("span", { class: "pill" }, "file") : ""),
       p.description ? h("p", { class: "desc" }, p.description) : "",
+      p.slots ? "" : h("p", { class: "hint", "data-testid": "pack-noslots" }, `No user slots of its own: it goes from USER ${s.start} (${ed.fm1 ? "the first room on your FM-1" : "pick the start below"}), and the confirm names any slot it would replace. Tick its sounds, or All.`),
       table(rows),
       h("div", { class: "row packctl" },
         h("button", { class: "btn small", type: "button", disabled: all, onclick: () => { s.picked = new Set(p.sounds.map((_, i) => i)); render(); } }, "All"),
@@ -202,8 +228,8 @@ export function packs(ed: Editor): HTMLElement {
     const rows: HTMLElement[] = [];
     for (const c of [...CATEGORIES, "other"]) {
       const hits = shown.flatMap((s) => soundsByCategory(s.pack).filter((g) => g.category === c)
-        .flatMap((g) => g.sounds.filter((i) => matchSound(s.pack, i, query)).map((i) => ({ slot: slotOfSound(s.pack, i, s.start), row: soundRow(s, i, true) }))))
-        .sort((a, b) => a.slot - b.slot).map((x) => x.row);       // (by slot: as the FM-1 lists them)
+        .flatMap((g) => g.sounds.filter((i) => matchSound(s.pack, i, query)).map((i) => ({ own: s.pack.slots ? 0 : 1, slot: slotOfSound(s.pack, i, s.start), row: soundRow(s, i, true) }))))
+        .sort((a, b) => a.own - b.own || a.slot - b.slot).map((x) => x.row);   // (by slot, as the FM-1 lists them; packs without slots after)
       if (hits.length) rows.push(head(c), ...hits);
     }
     const picked = shown.reduce((n, s) => n + s.picked.size, 0), total = shown.reduce((n, s) => n + s.pack.sounds.length, 0);
@@ -247,9 +273,23 @@ export function packs(ed: Editor): HTMLElement {
     root.replaceChildren(...kids);
   };
 
-  const maybeLoad = () => { if (ed.tab === "library" && state === "idle") void load(); };
+  // the packs without slots of their own start where the FM-1 has room (read once a connection, and after a send)
+  let roomFor = "";
+  const findRoom = async () => {
+    const id = ed.cap ? `${ed.cap.identity}:${shown.length}` : "";
+    if (!ed.fm1 || !ed.views || !id || id === roomFor || !shown.some((x) => !x.pack.slots && !x.startSet)) return;
+    roomFor = id;
+    try {
+      const used = (await readUserSlots(ed.fm1)).map((u) => u.used);
+      for (const x of shown) if (!x.pack.slots && !x.startSet) x.start = freeStart(used, x.pack.sounds.length, x.pack.firstSlot);
+      if (!working) render();
+    } catch { roomFor = ""; }
+  };
+  const maybeLoad = () => { if (ed.tab === "library" && state === "idle") void load().then(findRoom); else if (ed.tab === "library") void findRoom(); };
   ed.on((t) => {
     if (t === "tab") maybeLoad();
+    if (t === "presets") { roomFor = ""; void findRoom(); }
+    if (t === "conn" && ed.fm1 && ed.tab === "library") void findRoom();
     if (!working && (t === "conn" || t === "channel")) render();
   });
   render();

@@ -2,12 +2,14 @@
 // Copyright (C) 2026 nullwave contributors
 // The Sound tab, built entirely from the FM-1's own descriptions (0x62): one group open at a time (osc, filter, env,
 // lfo, fx, mod), its parameters as knobs and lists, the oscillator's live drawing (WAVEFORM, SHAPE NOW), the
-// envelopes' shapes, and the four mod slots as a small matrix. The open group's page of knobs is the FM-1's focus.
+// envelopes, the LFO, the filter and the modulation as drawings you drag (modviz.ts), and the four mod slots as a
+// small matrix. The open group's page of knobs is the FM-1's focus.
 import { ID_ENGINE, ID_SHAPE_NOW, ID_WAVEFORM, MOD_SLOTS, modIds, SP, wave, type Param } from "../protocol";
 import { h, s } from "./dom";
 import { GROUP_TITLE, type Editor } from "./editor";
 import { knob } from "./knob";
-import { EMULATOR_URL } from "./needs";
+import { envViz, filterViz, lfoViz, modGrid, type Viz } from "./modviz";
+import { onboarding } from "./needs";
 
 const ENV1 = [SP.ATK, SP.DEC, SP.SUS, SP.REL], ENV2 = [SP.E2_ATK, SP.E2_DEC, SP.E2_SUS, SP.E2_REL];
 const text = (p: Param, v: number) => (p.type === "enum" ? p.labels[v - p.min] ?? String(v) : `${v}${p.unit ? ` ${p.unit}` : ""}`);
@@ -22,7 +24,11 @@ export function sound(ed: Editor): HTMLElement {
     const lbl = h("span", { class: "lbl", title: p.name }, p.name);
     const out = h("span", { class: "val", "aria-hidden": "true" }, text(p, v));
     const kn = k >= 0 ? h("span", { class: "k", title: k < 4 ? `KNOB ${k + 1} on the FM-1` : `KNOB ${k - 3} after SELECT` }, `K${k + 1}`) : null;
-    const box = h("div", { class: `ctl${p.readonly ? " ro" : ""}`, "data-id": p.id, "data-name": p.name });
+    // (its tooltip: what it is, where it sits, how to turn it)
+    const tip = `${p.name}${p.readonly ? " (read only)" : ""}: ${text(p, v)}, ${p.type === "enum" ? p.labels.join(" / ") : `${p.min} to ${p.max}`}`
+      + (p.readonly ? "" : p.type === "enum" ? "." : ". Drag up or down, or the arrow keys (Shift: bigger steps, Home and End: the ends).")
+      + (k >= 0 ? ` On the FM-1: ${k < 4 ? `KNOB ${k + 1}` : `KNOB ${k - 3} after SELECT`}.` : "");
+    const box = h("div", { class: `ctl${p.readonly ? " ro" : ""}`, "data-id": p.id, "data-name": p.name, title: tip });
     if (p.type === "enum" && !p.readonly) {
       const sel = h("select", { "aria-label": p.name, "data-id": p.id },
         ...p.labels.map((l, i) => h("option", { value: p.min + i }, l)));
@@ -67,22 +73,6 @@ export function sound(ed: Editor): HTMLElement {
     return h("div", { class: "drawing" }, svg, cap);
   };
 
-  const envDrawing = (ids: number[], name: string): HTMLElement => {
-    const svg = s("svg", { viewBox: "0 0 400 100", preserveAspectRatio: "none", role: "img", "aria-label": name });
-    const cap = h("div", { class: "cap" }, h("b", {}, name), "A D S R");
-    const draw = () => {
-      const g = (id: number) => { const p = ed.byId.get(id); const v = ed.values.get(id) ?? 0; return p ? (v - p.min) / Math.max(1, p.max - p.min) : 0; };
-      const [a, d, su, r] = ids.map(g);
-      const total = a + d + 0.35 + r || 1, k = 400 / total;
-      const x1 = a * k, x2 = x1 + d * k, x3 = x2 + 0.35 * k, x4 = x3 + r * k, top = 8, bot = 92, sy = bot - su * (bot - top);
-      svg.replaceChildren(s("line", { class: "axis", x1: 0, y1: bot, x2: 400, y2: bot }),
-        s("polyline", { class: "wv", points: `0,${bot} ${x1},${top} ${x2},${sy} ${x3},${sy} ${x4},${bot}` }));
-    };
-    drawings.push({ ids, draw });
-    draw();
-    return h("div", { class: "drawing" }, svg, cap);
-  };
-
   const modMatrix = (focus: number[]): HTMLElement => {
     const rows: HTMLElement[] = [];
     for (let n = 0; n < MOD_SLOTS; n++) {
@@ -108,12 +98,8 @@ export function sound(ed: Editor): HTMLElement {
       h("tbody", {}, ...rows));
   };
 
-  const empty = (): HTMLElement => h("div", { class: "hello" },
-    h("div", { class: "kicker" }, "nullwave fm1 · ", h("b", {}, "editor")),
-    h("h2", {}, "Shape the FM-1's sounds from here."),
-    h("p", { class: "lead" }, "Connect an FM-1 running nullwave over USB, or the firmware's emulator in another tab of this browser. Every knob of the selected channel shows here, live both ways, and the FM-1's own knobs follow the panel you open."),
-    h("ol", {}, h("li", {}, "Plug the FM-1 in by USB (Chrome, Edge or Opera: Web MIDI)."), h("li", {}, "Or open ", h("a", { href: EMULATOR_URL, target: "_blank", rel: "noopener" }, "the emulator"), ", switch it on, and come back."), h("li", {}, "Press Connect.")),
-    h("button", { class: "btn solid", type: "button", onclick: () => ed.connect() }, "Connect"));
+  const empty = (): HTMLElement => onboarding(ed, "Shape the FM-1's sounds from here.",
+    "Every knob of the selected channel shows here, live both ways, with envelopes, the LFO, the filter and the modulation as drawings you drag; the FM-1's own knobs follow the panel you open.");
 
   const knobsBar = (): HTMLElement => {
     const pages = ed.pages(ed.group), focus = ed.focusIds();
@@ -153,11 +139,17 @@ export function sound(ed: Editor): HTMLElement {
     const parts: HTMLElement[] = [gbar, kbar];
     const ps = ed.inGroup(ed.group);
     if (ed.group === "osc") parts.push(oscDrawing());
+    // the drawings you can drag (modviz.ts), beside the knobs
+    const viz = (v: Viz) => { drawings.push({ ids: v.ids, draw: v.draw }); parts.push(v.el); };
     if (ed.group === "env") {
-      if (ENV1.every((id) => ed.byId.has(id))) parts.push(envDrawing(ENV1, "ENV"));
-      if (ENV2.every((id) => ed.byId.has(id))) parts.push(envDrawing(ENV2, "ENV 2"));
+      const pair: HTMLElement[] = [];
+      if (ENV1.every((id) => ed.byId.has(id))) { const v = envViz(ed, ENV1, "ENV"); drawings.push({ ids: v.ids, draw: v.draw }); pair.push(v.el); }
+      if (ENV2.every((id) => ed.byId.has(id))) { const v = envViz(ed, ENV2, "ENV 2"); drawings.push({ ids: v.ids, draw: v.draw }); pair.push(v.el); }
+      if (pair.length) parts.push(h("div", { class: "vizrow" }, ...pair));
     }
-    if (ed.group === "mod") parts.push(modMatrix(focus));
+    if (ed.group === "lfo" && ed.byId.has(SP.LFO_RATE) && ed.byId.has(SP.LFO_WAVE)) viz(lfoViz(ed));
+    if (ed.group === "filter" && ed.byId.has(SP.FLT) && ed.byId.has(SP.CUT)) viz(filterViz(ed));
+    if (ed.group === "mod") { if (modIds(0).every((id) => ed.byId.has(id))) viz(modGrid(ed)); parts.push(modMatrix(focus)); }
     else {
       const order = [...ps.filter((p) => p.id === ID_ENGINE), ...ps.filter((p) => p.id !== ID_ENGINE)];
       parts.push(h("div", { class: "ctls" }, ...order.map((p) => control(p, focus.indexOf(p.id)))));

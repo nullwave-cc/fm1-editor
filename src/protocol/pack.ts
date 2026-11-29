@@ -122,34 +122,53 @@ export function planPack(p: Pack, { start = p.firstSlot, channels = true, only }
 /** a sound's user slot, 0..31: its own, or start (1-based) + its index */
 export const slotOfSound = (p: Pack, i: number, start = p.firstSlot): number => p.slots ? p.slots[i] : start - 1 + i;
 
-/** sounds picked in several packs, one plan: each sound to its own slot (its pack's start + its index); with
- *  channels, each pack's picked sounds that have a channel load there. Two sounds for one slot, or for one channel,
- *  are refused (PackError names them) */
+/** sounds picked in several packs, one plan: each sound to its own slot (its pack's start + its index, or its own
+ *  slot). Two sounds for one slot are refused (PackError names them). With channels, each channel 1-6 gets one of the
+ *  picked sounds made for it (its role in their packs): the one `choose` names for it (null: the channel stays as it
+ *  is), else the first by user slot. Channels no picked sound is made for stay as they are */
 export interface PackPick { pack: Pack; start?: number; only?: Iterable<number> }
-export function planPacks(picks: PackPick[], { channels = true } = {}): PackPlan {
-  const plans = picks
-    .map((p) => ({ ...p, only: p.only === undefined ? undefined : [...p.only] }))
-    .filter((p) => p.only === undefined || p.only.length)
-    .map((p) => ({ pack: p.pack, plan: planPack(p.pack, { start: p.start, channels, only: p.only }) }));
+/** a sound that can go onto a channel: id `pack name:sound index` */
+export interface ChannelOption { id: string; pack: Pack; sound: number; slot: number; name: string }
+export interface ChannelChoice { channel: number; role: string; options: ChannelOption[] }
+
+const normPicks = (picks: PackPick[]) => picks
+  .map((p) => ({ ...p, only: p.only === undefined ? undefined : [...p.only] }))
+  .filter((p) => p.only === undefined || p.only.length);
+
+/** for each channel, the picked sounds made for it, by user slot (the first is the one used unless chosen otherwise) */
+export function channelChoices(picks: PackPick[]): ChannelChoice[] {
+  const out = new Map<number, ChannelChoice>();
+  for (const p of normPicks(picks)) {
+    const plan = planPack(p.pack, { start: p.start, channels: true, only: p.only });
+    for (const c of plan.channels) {
+      const ch = out.get(c.channel) ?? { channel: c.channel, role: c.role, options: [] };
+      ch.options.push({ id: `${p.pack.name}:${c.sound}`, pack: p.pack, sound: c.sound, slot: c.slot, name: p.pack.sounds[c.sound].name });
+      out.set(c.channel, ch);
+    }
+  }
+  for (const ch of out.values()) ch.options.sort((a, b) => a.slot - b.slot);
+  return [...out.values()].sort((a, b) => a.channel - b.channel);
+}
+
+export function planPacks(picks: PackPick[], { channels = true, choose }: { channels?: boolean; choose?: Map<number, string | null> } = {}): PackPlan {
+  const plans = normPicks(picks).map((p) => ({ pack: p.pack, plan: planPack(p.pack, { start: p.start, channels: false, only: p.only }) }));
   if (!plans.length) throw new PackError("no sounds picked");
-  const slots = new Map<number, string>(), chans = new Map<number, string>();
+  const slots = new Map<number, string>();
   const out: PackPlan = { slots: [], channels: [] };
-  for (const { pack, plan } of plans) {
+  for (const { pack, plan } of plans)
     for (const x of plan.slots) {
       const who = `${x.json.name} (${pack.title})`;
       if (slots.has(x.slot)) throw new PackError(`USER ${x.slot + 1}: both ${slots.get(x.slot)} and ${who}: pick one, or start a pack elsewhere`);
       slots.set(x.slot, who);
       out.slots.push(x);
     }
-    for (const c of plan.channels) {
-      const who = `${pack.sounds[c.sound].name} (${pack.title})`;
-      if (chans.has(c.channel)) throw new PackError(`channel ${c.channel + 1}: both ${chans.get(c.channel)} and ${who}: pick one, or leave the channels out`);
-      chans.set(c.channel, who);
-      out.channels.push(c);
+  if (channels)
+    for (const ch of channelChoices(picks)) {
+      const want = choose?.has(ch.channel) ? choose.get(ch.channel) : ch.options[0].id;
+      const o = want === null ? undefined : ch.options.find((x) => x.id === want) ?? ch.options[0];
+      if (o) out.channels.push({ channel: ch.channel, slot: o.slot, sound: o.sound, role: ch.role });
     }
-  }
   out.slots.sort((a, b) => a.slot - b.slot);
-  out.channels.sort((a, b) => a.channel - b.channel);
   return out;
 }
 

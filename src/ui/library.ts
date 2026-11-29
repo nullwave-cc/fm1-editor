@@ -9,6 +9,8 @@ import {
 } from "../protocol";
 import { confirmWrite, download, h, pickFiles, size } from "./dom";
 import type { Editor } from "./editor";
+import { factory } from "./factory";
+import { onboarding } from "./needs";
 import { packs } from "./packs";
 
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "").replace(/^(\d{8})/, "$1-");
@@ -118,6 +120,7 @@ export function library(ed: Editor): HTMLElement {
   // ------------------------------------------------- the FM-1's own presets (0x73)
   const fm1Presets = h("div", { class: "fm1presets" });
   const packList = packs(ed);
+  const factoryList = factory(ed);
   let presEngine: number | null = null, userFirst = 0, presFor = "";
   const drawPresets = async (force = false) => {
     if (!ed.fm1 || !ed.views) return;
@@ -150,8 +153,8 @@ export function library(ed: Editor): HTMLElement {
   const render = () => {
     if (ed.fm1 && ed.views) drawPresets();
     if (!ed.fm1 && !ed.library.length) {
-      root.replaceChildren(h("h2", {}, "Library"), h("p", { class: "lead" }, "Connect an FM-1 to keep its files here: back them up, put them back, and send presets to it."),
-        h("h3", {}, "Presets in this browser"), h("p", {}, "None yet."), h("div", { class: "row" }, h("button", { class: "btn small", type: "button", onclick: importJson }, "Import JSON")), packList);
+      root.replaceChildren(onboarding(ed, "Sounds for your FM-1.", "Its own sounds, the nullwave sound packs and your presets, ready to play on a channel or keep in a user slot; its files backed up and put back."),
+        h("h3", {}, "Presets in this browser"), h("p", {}, "None yet."), h("div", { class: "row" }, h("button", { class: "btn small", type: "button", onclick: importJson }, "Import JSON")), factoryList, packList);
       return;
     }
     const parts: HTMLElement[] = [h("h2", {}, "Library")];
@@ -185,7 +188,7 @@ export function library(ed: Editor): HTMLElement {
             h("button", { class: "btn small", type: "button", onclick: () => exportJson(p.json) }, "Export"),
             h("button", { class: "btn small warn", type: "button", onclick: () => ed.removeFromLibrary(p.id) }, "Remove"))))))));
     else parts.push(h("p", { style: "margin-top:12px" }, "None yet."));
-    parts.push(packList);
+    parts.push(factoryList, packList);
     root.replaceChildren(...parts);
   };
   ed.on((t) => {

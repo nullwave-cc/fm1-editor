@@ -1,0 +1,1433 @@
+{
+ "format": "nullwave-song",
+ "version": 1,
+ "name": "parallax-demo",
+ "title": "Parallax demo",
+ "device": "fm1",
+ "description": "An original slow space piece on the Parallax pack as it ships: a clockwork tick throughout, pedal pipes, glass bells and a cathedral organ building to a huge climax over a void that blooms. C minor (C, Ab, Eb, G), 66 BPM.",
+ "tempo": 66,
+ "channels": [
+  {
+   "channel": 1,
+   "sound": {
+    "pack": "parallax",
+    "name": "PEDAL DEPTHS"
+   },
+   "patterns": [
+    {
+     "pattern": 1,
+     "notes": [
+      {
+       "step": 0,
+       "note": 36,
+       "length": 64,
+       "velocity": 80
+      }
+     ]
+    },
+    {
+     "pattern": 2,
+     "notes": [
+      {
+       "step": 0,
+       "note": 32,
+       "length": 64,
+       "velocity": 80
+      }
+     ]
+    },
+    {
+     "pattern": 3,
+     "notes": [
+      {
+       "step": 0,
+       "note": 39,
+       "length": 64,
+       "velocity": 80
+      }
+     ]
+    },
+    {
+     "pattern": 4,
+     "notes": [
+      {
+       "step": 0,
+       "note": 31,
+       "length": 64,
+       "velocity": 80
+      }
+     ]
+    },
+    {
+     "pattern": 5,
+     "notes": [
+      {
+       "step": 0,
+       "note": 36,
+       "length": 32,
+       "velocity": 110
+      },
+      {
+       "step": 8,
+       "note": 48,
+       "length": 32,
+       "velocity": 100
+      }
+     ]
+    },
+    {
+     "pattern": 6,
+     "notes": [
+      {
+       "step": 0,
+       "note": 32,
+       "length": 32,
+       "velocity": 110
+      },
+      {
+       "step": 8,
+       "note": 44,
+       "length": 32,
+       "velocity": 100
+      }
+     ]
+    },
+    {
+     "pattern": 7,
+     "notes": [
+      {
+       "step": 0,
+       "note": 39,
+       "length": 32,
+       "velocity": 110
+      },
+      {
+       "step": 8,
+       "note": 51,
+       "length": 32,
+       "velocity": 100
+      }
+     ]
+    },
+    {
+     "pattern": 8,
+     "notes": [
+      {
+       "step": 0,
+       "note": 31,
+       "length": 32,
+       "velocity": 110
+      },
+      {
+       "step": 8,
+       "note": 43,
+       "length": 32,
+       "velocity": 100
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "channel": 2,
+   "sound": {
+    "pack": "parallax",
+    "name": "CLOCKWORK"
+   },
+   "patterns": [
+    {
+     "pattern": 1,
+     "notes": [
+      {
+       "step": 0,
+       "note": 79,
+       "length": 2,
+       "velocity": 70
+      },
+      {
+       "step": 2,
+       "note": 74,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 4,
+       "note": 79,
+       "length": 2,
+       "velocity": 70
+      },
+      {
+       "step": 6,
+       "note": 74,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 8,
+       "note": 79,
+       "length": 2,
+       "velocity": 70
+      },
+      {
+       "step": 10,
+       "note": 74,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 12,
+       "note": 79,
+       "length": 2,
+       "velocity": 70
+      },
+      {
+       "step": 14,
+       "note": 74,
+       "length": 2,
+       "velocity": 55
+      }
+     ]
+    },
+    {
+     "pattern": 2,
+     "notes": [
+      {
+       "step": 0,
+       "note": 79,
+       "length": 2,
+       "velocity": 80
+      },
+      {
+       "step": 2,
+       "note": 74,
+       "length": 2,
+       "velocity": 65
+      },
+      {
+       "step": 4,
+       "note": 79,
+       "length": 2,
+       "velocity": 80
+      },
+      {
+       "step": 6,
+       "note": 74,
+       "length": 2,
+       "velocity": 65
+      },
+      {
+       "step": 8,
+       "note": 79,
+       "length": 2,
+       "velocity": 80
+      },
+      {
+       "step": 10,
+       "note": 74,
+       "length": 2,
+       "velocity": 65
+      },
+      {
+       "step": 12,
+       "note": 79,
+       "length": 2,
+       "velocity": 80
+      },
+      {
+       "step": 14,
+       "note": 74,
+       "length": 2,
+       "velocity": 65
+      }
+     ]
+    },
+    {
+     "pattern": 3,
+     "notes": [
+      {
+       "step": 0,
+       "note": 79,
+       "length": 2,
+       "velocity": 95
+      },
+      {
+       "step": 2,
+       "note": 74,
+       "length": 2,
+       "velocity": 80
+      },
+      {
+       "step": 4,
+       "note": 79,
+       "length": 2,
+       "velocity": 95
+      },
+      {
+       "step": 6,
+       "note": 74,
+       "length": 2,
+       "velocity": 80
+      },
+      {
+       "step": 8,
+       "note": 79,
+       "length": 2,
+       "velocity": 95
+      },
+      {
+       "step": 10,
+       "note": 74,
+       "length": 2,
+       "velocity": 80
+      },
+      {
+       "step": 12,
+       "note": 79,
+       "length": 2,
+       "velocity": 95
+      },
+      {
+       "step": 14,
+       "note": 74,
+       "length": 2,
+       "velocity": 80
+      }
+     ]
+    },
+    {
+     "pattern": 4,
+     "notes": [
+      {
+       "step": 0,
+       "note": 79,
+       "length": 2,
+       "velocity": 65
+      },
+      {
+       "step": 2,
+       "note": 74,
+       "length": 2,
+       "velocity": 50
+      },
+      {
+       "step": 4,
+       "note": 79,
+       "length": 2,
+       "velocity": 65
+      },
+      {
+       "step": 6,
+       "note": 74,
+       "length": 2,
+       "velocity": 50
+      },
+      {
+       "step": 8,
+       "note": 79,
+       "length": 2,
+       "velocity": 65
+      },
+      {
+       "step": 10,
+       "note": 74,
+       "length": 2,
+       "velocity": 50
+      },
+      {
+       "step": 12,
+       "note": 79,
+       "length": 2,
+       "velocity": 65
+      },
+      {
+       "step": 14,
+       "note": 74,
+       "length": 2,
+       "velocity": 50
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "channel": 3,
+   "sound": {
+    "pack": "parallax",
+    "name": "GLASS BELLS"
+   },
+   "patterns": [
+    {
+     "pattern": 1,
+     "notes": [
+      {
+       "step": 0,
+       "note": 72,
+       "length": 16,
+       "velocity": 90
+      },
+      {
+       "step": 4,
+       "note": 75,
+       "length": 16,
+       "velocity": 85
+      },
+      {
+       "step": 8,
+       "note": 79,
+       "length": 32,
+       "velocity": 95
+      }
+     ]
+    },
+    {
+     "pattern": 2,
+     "notes": [
+      {
+       "step": 0,
+       "note": 72,
+       "length": 24,
+       "velocity": 90
+      },
+      {
+       "step": 6,
+       "note": 75,
+       "length": 8,
+       "velocity": 80
+      },
+      {
+       "step": 8,
+       "note": 80,
+       "length": 32,
+       "velocity": 95
+      }
+     ]
+    },
+    {
+     "pattern": 3,
+     "notes": [
+      {
+       "step": 0,
+       "note": 75,
+       "length": 16,
+       "velocity": 90
+      },
+      {
+       "step": 4,
+       "note": 79,
+       "length": 16,
+       "velocity": 85
+      },
+      {
+       "step": 8,
+       "note": 82,
+       "length": 32,
+       "velocity": 100
+      }
+     ]
+    },
+    {
+     "pattern": 4,
+     "notes": [
+      {
+       "step": 0,
+       "note": 74,
+       "length": 16,
+       "velocity": 90
+      },
+      {
+       "step": 4,
+       "note": 79,
+       "length": 16,
+       "velocity": 90
+      },
+      {
+       "step": 8,
+       "note": 83,
+       "length": 32,
+       "velocity": 105
+      }
+     ]
+    },
+    {
+     "pattern": 5,
+     "notes": [
+      {
+       "step": 0,
+       "note": 84,
+       "length": 16,
+       "velocity": 90
+      },
+      {
+       "step": 4,
+       "note": 87,
+       "length": 16,
+       "velocity": 85
+      },
+      {
+       "step": 8,
+       "note": 91,
+       "length": 32,
+       "velocity": 95
+      }
+     ]
+    },
+    {
+     "pattern": 6,
+     "notes": [
+      {
+       "step": 0,
+       "note": 84,
+       "length": 24,
+       "velocity": 90
+      },
+      {
+       "step": 6,
+       "note": 87,
+       "length": 8,
+       "velocity": 80
+      },
+      {
+       "step": 8,
+       "note": 92,
+       "length": 32,
+       "velocity": 95
+      }
+     ]
+    },
+    {
+     "pattern": 7,
+     "notes": [
+      {
+       "step": 0,
+       "note": 87,
+       "length": 16,
+       "velocity": 90
+      },
+      {
+       "step": 4,
+       "note": 91,
+       "length": 16,
+       "velocity": 85
+      },
+      {
+       "step": 8,
+       "note": 94,
+       "length": 32,
+       "velocity": 100
+      }
+     ]
+    },
+    {
+     "pattern": 8,
+     "notes": [
+      {
+       "step": 0,
+       "note": 86,
+       "length": 16,
+       "velocity": 90
+      },
+      {
+       "step": 4,
+       "note": 91,
+       "length": 16,
+       "velocity": 90
+      },
+      {
+       "step": 8,
+       "note": 95,
+       "length": 32,
+       "velocity": 105
+      }
+     ]
+    },
+    {
+     "pattern": 9,
+     "notes": [
+      {
+       "step": 0,
+       "note": 72,
+       "length": 16,
+       "velocity": 90
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "channel": 4,
+   "sound": {
+    "pack": "parallax",
+    "name": "CATHEDRAL"
+   },
+   "patterns": [
+    {
+     "pattern": 1,
+     "notes": [
+      {
+       "step": 0,
+       "note": 48,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 51,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 55,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 60,
+       "length": 64,
+       "velocity": 70
+      }
+     ]
+    },
+    {
+     "pattern": 2,
+     "notes": [
+      {
+       "step": 0,
+       "note": 44,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 48,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 51,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 56,
+       "length": 64,
+       "velocity": 70
+      }
+     ]
+    },
+    {
+     "pattern": 3,
+     "notes": [
+      {
+       "step": 0,
+       "note": 51,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 55,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 58,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 63,
+       "length": 64,
+       "velocity": 70
+      }
+     ]
+    },
+    {
+     "pattern": 4,
+     "notes": [
+      {
+       "step": 0,
+       "note": 43,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 47,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 50,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 55,
+       "length": 64,
+       "velocity": 70
+      }
+     ]
+    },
+    {
+     "pattern": 5,
+     "notes": [
+      {
+       "step": 0,
+       "note": 48,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 51,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 55,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 60,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 72,
+       "length": 64,
+       "velocity": 110
+      }
+     ]
+    },
+    {
+     "pattern": 6,
+     "notes": [
+      {
+       "step": 0,
+       "note": 44,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 48,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 51,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 56,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 68,
+       "length": 64,
+       "velocity": 110
+      }
+     ]
+    },
+    {
+     "pattern": 7,
+     "notes": [
+      {
+       "step": 0,
+       "note": 51,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 55,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 58,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 63,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 75,
+       "length": 64,
+       "velocity": 110
+      }
+     ]
+    },
+    {
+     "pattern": 8,
+     "notes": [
+      {
+       "step": 0,
+       "note": 43,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 47,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 50,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 55,
+       "length": 64,
+       "velocity": 120
+      },
+      {
+       "step": 0,
+       "note": 67,
+       "length": 64,
+       "velocity": 110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "channel": 5,
+   "sound": {
+    "pack": "parallax",
+    "name": "VOID BLOOM"
+   },
+   "patterns": [
+    {
+     "pattern": 1,
+     "notes": [
+      {
+       "step": 0,
+       "note": 60,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 63,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 67,
+       "length": 64,
+       "velocity": 70
+      }
+     ]
+    },
+    {
+     "pattern": 2,
+     "notes": [
+      {
+       "step": 0,
+       "note": 56,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 60,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 63,
+       "length": 64,
+       "velocity": 70
+      }
+     ]
+    },
+    {
+     "pattern": 3,
+     "notes": [
+      {
+       "step": 0,
+       "note": 63,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 67,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 70,
+       "length": 64,
+       "velocity": 70
+      }
+     ]
+    },
+    {
+     "pattern": 4,
+     "notes": [
+      {
+       "step": 0,
+       "note": 55,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 59,
+       "length": 64,
+       "velocity": 70
+      },
+      {
+       "step": 0,
+       "note": 62,
+       "length": 64,
+       "velocity": 70
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "channel": 6,
+   "sound": {
+    "pack": "parallax",
+    "name": "ORBIT KIT"
+   },
+   "patterns": [
+    {
+     "pattern": 1,
+     "notes": [
+      {
+       "step": 0,
+       "note": 36,
+       "length": 8,
+       "velocity": 110
+      },
+      {
+       "step": 8,
+       "note": 38,
+       "length": 8,
+       "velocity": 105
+      },
+      {
+       "step": 12,
+       "note": 36,
+       "length": 4,
+       "velocity": 80
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "scenes": [
+  {
+   "scene": 1,
+   "name": "intro Cm",
+   "patterns": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "mute": [
+    1,
+    3,
+    4,
+    6
+   ],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 2,
+   "name": "intro Ab",
+   "patterns": [
+    1,
+    1,
+    1,
+    1,
+    2,
+    1
+   ],
+   "mute": [
+    1,
+    3,
+    4,
+    6
+   ],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 3,
+   "name": "intro Eb",
+   "patterns": [
+    1,
+    1,
+    1,
+    1,
+    3,
+    1
+   ],
+   "mute": [
+    1,
+    3,
+    4,
+    6
+   ],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 4,
+   "name": "intro G",
+   "patterns": [
+    1,
+    1,
+    1,
+    1,
+    4,
+    1
+   ],
+   "mute": [
+    1,
+    3,
+    4,
+    6
+   ],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 5,
+   "name": "build Cm",
+   "patterns": [
+    1,
+    2,
+    1,
+    1,
+    1,
+    1
+   ],
+   "mute": [
+    6
+   ],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 6,
+   "name": "build Ab",
+   "patterns": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    1
+   ],
+   "mute": [
+    6
+   ],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 7,
+   "name": "build Eb",
+   "patterns": [
+    3,
+    2,
+    3,
+    3,
+    3,
+    1
+   ],
+   "mute": [
+    6
+   ],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 8,
+   "name": "build G",
+   "patterns": [
+    4,
+    2,
+    4,
+    4,
+    4,
+    1
+   ],
+   "mute": [
+    6
+   ],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 9,
+   "name": "climax Cm",
+   "patterns": [
+    5,
+    3,
+    5,
+    5,
+    1,
+    1
+   ],
+   "mute": [],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 10,
+   "name": "climax Ab",
+   "patterns": [
+    6,
+    3,
+    6,
+    6,
+    2,
+    1
+   ],
+   "mute": [],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 11,
+   "name": "climax Eb",
+   "patterns": [
+    7,
+    3,
+    7,
+    7,
+    3,
+    1
+   ],
+   "mute": [],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 12,
+   "name": "climax G",
+   "patterns": [
+    8,
+    3,
+    8,
+    8,
+    4,
+    1
+   ],
+   "mute": [],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 13,
+   "name": "outro Cm",
+   "patterns": [
+    1,
+    4,
+    9,
+    1,
+    1,
+    1
+   ],
+   "mute": [
+    1,
+    4,
+    6
+   ],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 14,
+   "name": "outro Ab",
+   "patterns": [
+    1,
+    4,
+    1,
+    1,
+    2,
+    1
+   ],
+   "mute": [
+    1,
+    3,
+    4,
+    6
+   ],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 15,
+   "name": "outro Eb",
+   "patterns": [
+    1,
+    4,
+    1,
+    1,
+    3,
+    1
+   ],
+   "mute": [
+    1,
+    3,
+    4,
+    6
+   ],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  },
+  {
+   "scene": 16,
+   "name": "outro G",
+   "patterns": [
+    1,
+    4,
+    1,
+    1,
+    4,
+    1
+   ],
+   "mute": [
+    1,
+    3,
+    4,
+    6
+   ],
+   "levels": [
+    127,
+    114,
+    127,
+    127,
+    118,
+    85
+   ]
+  }
+ ],
+ "song": {
+  "end": "stop",
+  "sections": [
+   {
+    "scene": 1,
+    "bars": 2
+   },
+   {
+    "scene": 2,
+    "bars": 2
+   },
+   {
+    "scene": 3,
+    "bars": 2
+   },
+   {
+    "scene": 4,
+    "bars": 2
+   },
+   {
+    "scene": 5,
+    "bars": 2
+   },
+   {
+    "scene": 6,
+    "bars": 2
+   },
+   {
+    "scene": 7,
+    "bars": 2
+   },
+   {
+    "scene": 8,
+    "bars": 2
+   },
+   {
+    "scene": 5,
+    "bars": 2
+   },
+   {
+    "scene": 6,
+    "bars": 2
+   },
+   {
+    "scene": 7,
+    "bars": 2
+   },
+   {
+    "scene": 8,
+    "bars": 2
+   },
+   {
+    "scene": 9,
+    "bars": 2
+   },
+   {
+    "scene": 10,
+    "bars": 2
+   },
+   {
+    "scene": 11,
+    "bars": 2
+   },
+   {
+    "scene": 12,
+    "bars": 2
+   },
+   {
+    "scene": 9,
+    "bars": 1
+   },
+   {
+    "scene": 10,
+    "bars": 1
+   },
+   {
+    "scene": 11,
+    "bars": 1
+   },
+   {
+    "scene": 12,
+    "bars": 1
+   },
+   {
+    "scene": 13,
+    "bars": 2
+   },
+   {
+    "scene": 14,
+    "bars": 2
+   }
+  ]
+ }
+}

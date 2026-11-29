@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CATEGORIES, crc32, decodePreset, deviceName, ENGINES, Fm1, fromHex, overwritten, PackError, PackSendError, packToJson, parsePackJson,
-  planPack, planPacks, matchSound, sendPack, soundsByCategory, type Frame,
+  planPack, planPacks, channelChoices, matchSound, sendPack, soundsByCategory, type Frame,
 } from "../../src/protocol";
 import { FakeWire } from "./fake";
 import GUNMETAL from "./fixtures/pack-gunmetal.json";
@@ -95,11 +95,25 @@ describe("planPacks and matchSound: the type view", () => {
     expect(plan.channels.map((c) => [c.channel + 1, c.slot + 1])).toEqual([[2, 12], [3, 3]]);
     expect(planPacks([{ pack: g, only: [0] }], { channels: false }).channels).toEqual([]);
   });
-  it("refuses two sounds for one slot or one channel, and nothing picked", () => {
+  it("refuses two sounds for one slot, and nothing picked", () => {
     expect(() => planPacks([{ pack: g, only: [0] }, { pack: o, start: 11, only: [0] }])).toThrow(/USER 11: both SCREAM GROWL \(Gunmetal\) and SCREAM GROWL \(Ochre\)/);
-    expect(() => planPacks([{ pack: g, only: [0] }, { pack: o, only: [0] }])).toThrow(/channel 1: both/);
-    expect(planPacks([{ pack: g, only: [0] }, { pack: o, only: [0] }], { channels: false }).slots).toHaveLength(2);
     expect(() => planPacks([{ pack: g, only: [] }])).toThrow(/no sounds picked/);
+  });
+  it("gives each channel one sound made for it: the first by slot, or the one chosen, or none", () => {
+    // two whole packs, both with a sound for every channel: no error, Ochre's (USER 1-6) first
+    const both = [{ pack: o }, { pack: g }];
+    const ch = channelChoices(both);
+    expect(ch.map((c) => [c.channel + 1, c.role, c.options.map((x) => x.slot + 1)])).toEqual(
+      [[1, "BASS", [1, 11]], [2, "MOTION", [2, 12]], [3, "LEAD", [3, 13]], [4, "KEYS", [4, 14]], [5, "PAD", [5, 15]], [6, "DRUMS", [6, 16]]]);
+    const plan = planPacks(both);
+    expect(plan.slots).toHaveLength(20);
+    expect(plan.channels.map((c) => c.slot + 1)).toEqual([1, 2, 3, 4, 5, 6]);
+    // channel 1 from Gunmetal, channel 2 left as it is
+    const chosen = planPacks(both, { choose: new Map([[0, "gunmetal:0"], [1, null]]) });
+    expect(chosen.channels.map((c) => [c.channel + 1, c.slot + 1, c.sound])).toEqual([[1, 11, 0], [3, 3, 2], [4, 4, 3], [5, 5, 4], [6, 6, 5]]);
+    // a sound not made for any channel never goes onto one; a channel with no picked sound stays
+    expect(planPacks([{ pack: o, only: [7] }, { pack: g, only: [4] }]).channels.map((c) => [c.channel + 1, c.slot + 1])).toEqual([[5, 15]]);
+    expect(planPacks(both, { channels: false }).channels).toEqual([]);
   });
   it("searches names, tags, types, engines and the pack, every word", () => {
     const hits = (q: string) => g.sounds.map((_, i) => i).filter((i) => matchSound(g, i, q)).map((i) => g.sounds[i].name);
@@ -274,5 +288,15 @@ describe("readSoundbank", () => {
   });
   it("throws when the index can't be read (the page then says so in one line)", async () => {
     await expect(readSoundbank("/sb/", fake({}))).rejects.toThrow(/404/);
+  });
+});
+
+describe("freeStart: where a pack without slots goes", () => {
+  it("is the first run of empty user slots long enough, else the pack's own start", async () => {
+    const { freeStart } = await import("../../src/ui/packs");
+    const used = (n: number[]) => Array.from({ length: 32 }, (_, i) => n.includes(i + 1));
+    expect(freeStart(used([]), 10, 5)).toBe(1);
+    expect(freeStart(used([1, 2, 3, 12]), 10, 5)).toBe(13);
+    expect(freeStart(used(Array.from({ length: 30 }, (_, i) => i + 1)), 10, 5)).toBe(5);
   });
 });

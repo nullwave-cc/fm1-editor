@@ -1,0 +1,2214 @@
+{
+ "format": "nullwave-song",
+ "version": 1,
+ "name": "gunmetal-run",
+ "title": "Gunmetal Run",
+ "device": "fm1",
+ "description": "An original action and dubstep demo for the FM-1 with the Gunmetal sounds: intro, build, drop, break, a short build again and a second drop. D minor, 140 BPM.",
+ "tempo": 140,
+ "channels": [
+  {
+   "channel": 1,
+   "sound": {
+    "format": "nullwave-preset",
+    "version": 1,
+    "name": "SCREAM GROWL",
+    "engine": "FM6",
+    "category": "bass",
+    "tags": [
+     "bass",
+     "growl",
+     "dubstep",
+     "synced"
+    ],
+    "params": {
+     "0": 0,
+     "1": 18,
+     "2": 0,
+     "3": 0,
+     "4": 7,
+     "5": 22,
+     "6": 0,
+     "7": 0,
+     "8": 50,
+     "9": 16,
+     "10": 8,
+     "11": 60,
+     "12": 120,
+     "13": 0,
+     "14": 1,
+     "15": 1,
+     "16": 118,
+     "17": 46,
+     "18": 0,
+     "19": 8,
+     "20": 0,
+     "21": 30,
+     "22": 26,
+     "23": 3,
+     "24": 76,
+     "25": 110,
+     "26": 56,
+     "27": 127,
+     "28": 0,
+     "29": 1,
+     "30": 1,
+     "31": 127,
+     "32": 40,
+     "33": 1,
+     "34": 0,
+     "35": 0,
+     "36": 6,
+     "37": 1,
+     "38": 0,
+     "39": 0,
+     "40": 50,
+     "41": 63,
+     "42": 0,
+     "43": 0,
+     "44": 0,
+     "45": 14,
+     "46": 0,
+     "47": 0,
+     "48": 0,
+     "49": 20,
+     "50": 0,
+     "51": 0,
+     "52": 0,
+     "53": 3,
+     "54": 1,
+     "55": 64,
+     "56": 0,
+     "57": 127,
+     "58": 0,
+     "59": 0,
+     "60": 0,
+     "77": 0,
+     "78": 18,
+     "79": 0,
+     "80": 10
+    },
+    "mods": [
+     {
+      "src": "LFO",
+      "dst": "CUT",
+      "amt": 48
+     },
+     {
+      "src": "LFO",
+      "dst": "SHP",
+      "amt": 50
+     },
+     {
+      "src": "ENV2",
+      "dst": "PIT",
+      "amt": -6
+     },
+     {
+      "src": "VEL",
+      "dst": "AMP",
+      "amt": 20
+     }
+    ],
+    "fm6": "R1JPV0wAAAAAAA8HYzIoPGNfWgBjADIABwFjPDI8Y1pVAFYBAAAHA2M8MjxjWFAAUAIAAAgDY0YyPGNVTgBKAwAABgNjPC08Y1pVAFIBAQAHA2M8LTxjXFgAWgEAAAcD",
+    "slot": 2
+   },
+   "patterns": [
+    {
+     "pattern": 2,
+     "notes": [
+      {
+       "step": 0,
+       "note": 38,
+       "length": 64,
+       "velocity": 90
+      }
+     ]
+    },
+    {
+     "pattern": 3,
+     "notes": [
+      {
+       "step": 0,
+       "note": 38,
+       "length": 12,
+       "velocity": 120
+      },
+      {
+       "step": 3,
+       "note": 38,
+       "length": 8,
+       "velocity": 100
+      },
+      {
+       "step": 6,
+       "note": 38,
+       "length": 8,
+       "velocity": 110
+      },
+      {
+       "step": 8,
+       "note": 38,
+       "length": 8,
+       "velocity": 127
+      },
+      {
+       "step": 10,
+       "note": 41,
+       "length": 8,
+       "velocity": 110
+      },
+      {
+       "step": 12,
+       "note": 38,
+       "length": 8,
+       "velocity": 115
+      },
+      {
+       "step": 14,
+       "note": 36,
+       "length": 8,
+       "velocity": 105
+      }
+     ]
+    },
+    {
+     "pattern": 4,
+     "notes": [
+      {
+       "step": 0,
+       "note": 34,
+       "length": 64,
+       "velocity": 80
+      }
+     ]
+    },
+    {
+     "pattern": 5,
+     "notes": [
+      {
+       "step": 0,
+       "note": 38,
+       "length": 8,
+       "velocity": 127
+      },
+      {
+       "step": 2,
+       "note": 38,
+       "length": 4,
+       "velocity": 90
+      },
+      {
+       "step": 3,
+       "note": 41,
+       "length": 8,
+       "velocity": 110
+      },
+      {
+       "step": 6,
+       "note": 38,
+       "length": 8,
+       "velocity": 115
+      },
+      {
+       "step": 8,
+       "note": 45,
+       "length": 12,
+       "velocity": 127
+      },
+      {
+       "step": 12,
+       "note": 43,
+       "length": 8,
+       "velocity": 110
+      },
+      {
+       "step": 14,
+       "note": 41,
+       "length": 8,
+       "velocity": 105
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "channel": 2,
+   "sound": {
+    "format": "nullwave-preset",
+    "version": 1,
+    "name": "RUSH STUTTER",
+    "engine": "SUPER",
+    "category": "motion",
+    "tags": [
+     "arp",
+     "stutter",
+     "gated",
+     "synced"
+    ],
+    "params": {
+     "0": 0,
+     "1": 14,
+     "2": 0,
+     "3": 0,
+     "4": 70,
+     "5": 110,
+     "6": 64,
+     "7": 88,
+     "8": 45,
+     "9": 20,
+     "10": 30,
+     "11": 40,
+     "12": 70,
+     "13": 0,
+     "14": 0,
+     "15": 0,
+     "16": 127,
+     "17": 0,
+     "18": 34,
+     "19": 20,
+     "20": 0,
+     "21": 0,
+     "22": 30,
+     "23": 2,
+     "24": 40,
+     "25": 110,
+     "26": 110,
+     "27": 127,
+     "28": 1,
+     "29": 7,
+     "30": 1,
+     "31": 110,
+     "32": 40,
+     "33": 2,
+     "34": 0,
+     "35": 0,
+     "36": 3,
+     "37": 0,
+     "38": 0,
+     "39": 0,
+     "40": 0,
+     "41": 0,
+     "42": 0,
+     "43": 0,
+     "44": 0,
+     "45": 0,
+     "46": 0,
+     "47": 0,
+     "48": 0,
+     "49": 20,
+     "50": 0,
+     "51": 0,
+     "52": 3,
+     "53": 3,
+     "54": 2,
+     "55": 50,
+     "56": 0,
+     "57": 127,
+     "58": 0,
+     "59": 0,
+     "60": 0,
+     "77": 0,
+     "78": 30,
+     "79": 0,
+     "80": 10
+    },
+    "mods": [
+     {
+      "src": "LFO",
+      "dst": "CUT",
+      "amt": 40
+     },
+     {
+      "src": "ENV2",
+      "dst": "CUT",
+      "amt": 30
+     },
+     {
+      "src": "RND",
+      "dst": "PAN",
+      "amt": 34
+     },
+     {
+      "src": "VEL",
+      "dst": "AMP",
+      "amt": 24
+     }
+    ],
+    "slot": 5
+   },
+   "patterns": [
+    {
+     "pattern": 1,
+     "notes": [
+      {
+       "step": 0,
+       "note": 62,
+       "length": 4,
+       "velocity": 70
+      },
+      {
+       "step": 1,
+       "note": 65,
+       "length": 4,
+       "velocity": 50
+      },
+      {
+       "step": 2,
+       "note": 69,
+       "length": 4,
+       "velocity": 50
+      },
+      {
+       "step": 3,
+       "note": 74,
+       "length": 4,
+       "velocity": 50
+      },
+      {
+       "step": 4,
+       "note": 62,
+       "length": 4,
+       "velocity": 70
+      },
+      {
+       "step": 5,
+       "note": 65,
+       "length": 4,
+       "velocity": 50
+      },
+      {
+       "step": 6,
+       "note": 69,
+       "length": 4,
+       "velocity": 50
+      },
+      {
+       "step": 7,
+       "note": 74,
+       "length": 4,
+       "velocity": 50
+      },
+      {
+       "step": 8,
+       "note": 62,
+       "length": 4,
+       "velocity": 70
+      },
+      {
+       "step": 9,
+       "note": 65,
+       "length": 4,
+       "velocity": 50
+      },
+      {
+       "step": 10,
+       "note": 69,
+       "length": 4,
+       "velocity": 50
+      },
+      {
+       "step": 11,
+       "note": 74,
+       "length": 4,
+       "velocity": 50
+      },
+      {
+       "step": 12,
+       "note": 62,
+       "length": 4,
+       "velocity": 70
+      },
+      {
+       "step": 13,
+       "note": 65,
+       "length": 4,
+       "velocity": 50
+      },
+      {
+       "step": 14,
+       "note": 69,
+       "length": 4,
+       "velocity": 50
+      },
+      {
+       "step": 15,
+       "note": 74,
+       "length": 4,
+       "velocity": 50
+      }
+     ]
+    },
+    {
+     "pattern": 2,
+     "notes": [
+      {
+       "step": 0,
+       "note": 62,
+       "length": 4,
+       "velocity": 70
+      },
+      {
+       "step": 1,
+       "note": 65,
+       "length": 4,
+       "velocity": 73
+      },
+      {
+       "step": 2,
+       "note": 69,
+       "length": 4,
+       "velocity": 76
+      },
+      {
+       "step": 3,
+       "note": 74,
+       "length": 4,
+       "velocity": 79
+      },
+      {
+       "step": 4,
+       "note": 62,
+       "length": 4,
+       "velocity": 82
+      },
+      {
+       "step": 5,
+       "note": 65,
+       "length": 4,
+       "velocity": 85
+      },
+      {
+       "step": 6,
+       "note": 69,
+       "length": 4,
+       "velocity": 88
+      },
+      {
+       "step": 7,
+       "note": 74,
+       "length": 4,
+       "velocity": 91
+      },
+      {
+       "step": 8,
+       "note": 74,
+       "length": 4,
+       "velocity": 94
+      },
+      {
+       "step": 9,
+       "note": 77,
+       "length": 4,
+       "velocity": 97
+      },
+      {
+       "step": 10,
+       "note": 81,
+       "length": 4,
+       "velocity": 100
+      },
+      {
+       "step": 11,
+       "note": 86,
+       "length": 4,
+       "velocity": 103
+      },
+      {
+       "step": 12,
+       "note": 74,
+       "length": 4,
+       "velocity": 106
+      },
+      {
+       "step": 13,
+       "note": 77,
+       "length": 4,
+       "velocity": 109
+      },
+      {
+       "step": 14,
+       "note": 81,
+       "length": 4,
+       "velocity": 112
+      },
+      {
+       "step": 15,
+       "note": 86,
+       "length": 4,
+       "velocity": 115
+      }
+     ]
+    },
+    {
+     "pattern": 3,
+     "notes": [
+      {
+       "step": 0,
+       "note": 62,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 3,
+       "note": 62,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 6,
+       "note": 62,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 8,
+       "note": 62,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 11,
+       "note": 62,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 14,
+       "note": 62,
+       "length": 4,
+       "velocity": 110
+      }
+     ]
+    },
+    {
+     "pattern": 4,
+     "notes": [
+      {
+       "step": 0,
+       "note": 58,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 1,
+       "note": 62,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 2,
+       "note": 65,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 3,
+       "note": 70,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 4,
+       "note": 58,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 5,
+       "note": 62,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 6,
+       "note": 65,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 7,
+       "note": 70,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 8,
+       "note": 58,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 9,
+       "note": 62,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 10,
+       "note": 65,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 11,
+       "note": 70,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 12,
+       "note": 58,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 13,
+       "note": 62,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 14,
+       "note": 65,
+       "length": 4,
+       "velocity": 55
+      },
+      {
+       "step": 15,
+       "note": 70,
+       "length": 4,
+       "velocity": 55
+      }
+     ]
+    },
+    {
+     "pattern": 5,
+     "notes": [
+      {
+       "step": 0,
+       "note": 62,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 3,
+       "note": 65,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 6,
+       "note": 62,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 8,
+       "note": 69,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 11,
+       "note": 67,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 14,
+       "note": 65,
+       "length": 4,
+       "velocity": 110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "channel": 3,
+   "sound": {
+    "format": "nullwave-preset",
+    "version": 1,
+    "name": "VOLTAGE SCREAM",
+    "engine": "SUPER",
+    "category": "lead",
+    "tags": [
+     "lead",
+     "sync",
+     "stack",
+     "synced"
+    ],
+    "params": {
+     "0": 0,
+     "1": 30,
+     "2": 0,
+     "3": 4,
+     "4": 60,
+     "5": 110,
+     "6": 40,
+     "7": 110,
+     "8": 40,
+     "9": 30,
+     "10": 30,
+     "11": 80,
+     "12": 120,
+     "13": 0,
+     "14": 1,
+     "15": 0,
+     "16": 127,
+     "17": 0,
+     "18": 40,
+     "19": 30,
+     "20": 0,
+     "21": 20,
+     "22": 50,
+     "23": 4,
+     "24": 60,
+     "25": 90,
+     "26": 36,
+     "27": 127,
+     "28": 0,
+     "29": 1,
+     "30": 1,
+     "31": 127,
+     "32": 40,
+     "33": 1,
+     "34": 0,
+     "35": 0,
+     "36": 8,
+     "37": 0,
+     "38": 0,
+     "39": 0,
+     "40": 0,
+     "41": 50,
+     "42": 0,
+     "43": 0,
+     "44": 0,
+     "45": 20,
+     "46": 0,
+     "47": 0,
+     "48": 0,
+     "49": 20,
+     "50": 0,
+     "51": 0,
+     "52": 0,
+     "53": 3,
+     "54": 1,
+     "55": 64,
+     "56": 0,
+     "57": 127,
+     "58": 0,
+     "59": 0,
+     "60": 0,
+     "77": 40,
+     "78": 100,
+     "79": 30,
+     "80": 40
+    },
+    "mods": [
+     {
+      "src": "ENV2",
+      "dst": "SHP",
+      "amt": 63
+     },
+     {
+      "src": "LFO",
+      "dst": "SHP",
+      "amt": 40
+     },
+     {
+      "src": "LFO",
+      "dst": "CUT",
+      "amt": 30
+     },
+     {
+      "src": "PRS",
+      "dst": "PIT",
+      "amt": 6
+     }
+    ],
+    "slot": 8
+   },
+   "patterns": [
+    {
+     "pattern": 3,
+     "notes": [
+      {
+       "step": 0,
+       "note": 74,
+       "length": 16,
+       "velocity": 115
+      },
+      {
+       "step": 4,
+       "note": 77,
+       "length": 8,
+       "velocity": 105
+      },
+      {
+       "step": 6,
+       "note": 76,
+       "length": 8,
+       "velocity": 100
+      },
+      {
+       "step": 8,
+       "note": 72,
+       "length": 16,
+       "velocity": 110
+      },
+      {
+       "step": 12,
+       "note": 69,
+       "length": 16,
+       "velocity": 100
+      }
+     ]
+    },
+    {
+     "pattern": 5,
+     "notes": [
+      {
+       "step": 0,
+       "note": 81,
+       "length": 8,
+       "velocity": 120
+      },
+      {
+       "step": 2,
+       "note": 79,
+       "length": 8,
+       "velocity": 110
+      },
+      {
+       "step": 4,
+       "note": 77,
+       "length": 16,
+       "velocity": 115
+      },
+      {
+       "step": 8,
+       "note": 76,
+       "length": 8,
+       "velocity": 105
+      },
+      {
+       "step": 10,
+       "note": 74,
+       "length": 24,
+       "velocity": 110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "channel": 4,
+   "sound": {
+    "format": "nullwave-preset",
+    "version": 1,
+    "name": "HAMMER STABS",
+    "engine": "SUPER",
+    "category": "keys",
+    "tags": [
+     "keys",
+     "stab",
+     "stutter",
+     "synced"
+    ],
+    "params": {
+     "0": 0,
+     "1": 16,
+     "2": 0,
+     "3": 1,
+     "4": 80,
+     "5": 120,
+     "6": 64,
+     "7": 90,
+     "8": 50,
+     "9": 20,
+     "10": 60,
+     "11": 50,
+     "12": 90,
+     "13": 0,
+     "14": 0,
+     "15": 0,
+     "16": 127,
+     "17": 0,
+     "18": 20,
+     "19": 24,
+     "20": 0,
+     "21": 24,
+     "22": 40,
+     "23": 2,
+     "24": 50,
+     "25": 110,
+     "26": 127,
+     "27": 127,
+     "28": 2,
+     "29": 7,
+     "30": 1,
+     "31": 120,
+     "32": 40,
+     "33": 2,
+     "34": 0,
+     "35": 0,
+     "36": 5,
+     "37": 0,
+     "38": 0,
+     "39": 0,
+     "40": 0,
+     "41": 0,
+     "42": 0,
+     "43": 0,
+     "44": 0,
+     "45": 0,
+     "46": 0,
+     "47": 0,
+     "48": 0,
+     "49": 20,
+     "50": 0,
+     "51": 0,
+     "52": 0,
+     "53": 3,
+     "54": 1,
+     "55": 64,
+     "56": 0,
+     "57": 127,
+     "58": 0,
+     "59": 0,
+     "60": 0,
+     "77": 0,
+     "78": 30,
+     "79": 0,
+     "80": 10
+    },
+    "mods": [
+     {
+      "src": "ENV2",
+      "dst": "CUT",
+      "amt": 50
+     },
+     {
+      "src": "LFO",
+      "dst": "CUT",
+      "amt": 30
+     },
+     {
+      "src": "VEL",
+      "dst": "SHP",
+      "amt": 30
+     },
+     {
+      "src": "RND",
+      "dst": "PAN",
+      "amt": 30
+     }
+    ],
+    "slot": 11
+   },
+   "patterns": [
+    {
+     "pattern": 2,
+     "notes": [
+      {
+       "step": 0,
+       "note": 50,
+       "length": 4,
+       "velocity": 90
+      },
+      {
+       "step": 0,
+       "note": 53,
+       "length": 4,
+       "velocity": 90
+      },
+      {
+       "step": 0,
+       "note": 57,
+       "length": 4,
+       "velocity": 90
+      },
+      {
+       "step": 6,
+       "note": 50,
+       "length": 4,
+       "velocity": 80
+      },
+      {
+       "step": 6,
+       "note": 53,
+       "length": 4,
+       "velocity": 80
+      },
+      {
+       "step": 6,
+       "note": 57,
+       "length": 4,
+       "velocity": 80
+      },
+      {
+       "step": 12,
+       "note": 50,
+       "length": 4,
+       "velocity": 95
+      },
+      {
+       "step": 12,
+       "note": 53,
+       "length": 4,
+       "velocity": 95
+      },
+      {
+       "step": 12,
+       "note": 57,
+       "length": 4,
+       "velocity": 95
+      }
+     ]
+    },
+    {
+     "pattern": 3,
+     "notes": [
+      {
+       "step": 0,
+       "note": 50,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 0,
+       "note": 53,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 0,
+       "note": 57,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 3,
+       "note": 50,
+       "length": 4,
+       "velocity": 90
+      },
+      {
+       "step": 3,
+       "note": 53,
+       "length": 4,
+       "velocity": 90
+      },
+      {
+       "step": 3,
+       "note": 57,
+       "length": 4,
+       "velocity": 90
+      },
+      {
+       "step": 6,
+       "note": 50,
+       "length": 4,
+       "velocity": 100
+      },
+      {
+       "step": 6,
+       "note": 53,
+       "length": 4,
+       "velocity": 100
+      },
+      {
+       "step": 6,
+       "note": 57,
+       "length": 4,
+       "velocity": 100
+      },
+      {
+       "step": 8,
+       "note": 46,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 8,
+       "note": 50,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 8,
+       "note": 53,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 11,
+       "note": 46,
+       "length": 4,
+       "velocity": 90
+      },
+      {
+       "step": 11,
+       "note": 50,
+       "length": 4,
+       "velocity": 90
+      },
+      {
+       "step": 11,
+       "note": 53,
+       "length": 4,
+       "velocity": 90
+      },
+      {
+       "step": 14,
+       "note": 46,
+       "length": 4,
+       "velocity": 100
+      },
+      {
+       "step": 14,
+       "note": 50,
+       "length": 4,
+       "velocity": 100
+      },
+      {
+       "step": 14,
+       "note": 53,
+       "length": 4,
+       "velocity": 100
+      }
+     ]
+    },
+    {
+     "pattern": 5,
+     "notes": [
+      {
+       "step": 0,
+       "note": 50,
+       "length": 4,
+       "velocity": 115
+      },
+      {
+       "step": 0,
+       "note": 53,
+       "length": 4,
+       "velocity": 115
+      },
+      {
+       "step": 0,
+       "note": 57,
+       "length": 4,
+       "velocity": 115
+      },
+      {
+       "step": 3,
+       "note": 50,
+       "length": 4,
+       "velocity": 95
+      },
+      {
+       "step": 3,
+       "note": 53,
+       "length": 4,
+       "velocity": 95
+      },
+      {
+       "step": 3,
+       "note": 57,
+       "length": 4,
+       "velocity": 95
+      },
+      {
+       "step": 6,
+       "note": 50,
+       "length": 4,
+       "velocity": 105
+      },
+      {
+       "step": 6,
+       "note": 53,
+       "length": 4,
+       "velocity": 105
+      },
+      {
+       "step": 6,
+       "note": 57,
+       "length": 4,
+       "velocity": 105
+      },
+      {
+       "step": 8,
+       "note": 48,
+       "length": 4,
+       "velocity": 115
+      },
+      {
+       "step": 8,
+       "note": 52,
+       "length": 4,
+       "velocity": 115
+      },
+      {
+       "step": 8,
+       "note": 55,
+       "length": 4,
+       "velocity": 115
+      },
+      {
+       "step": 11,
+       "note": 48,
+       "length": 4,
+       "velocity": 95
+      },
+      {
+       "step": 11,
+       "note": 52,
+       "length": 4,
+       "velocity": 95
+      },
+      {
+       "step": 11,
+       "note": 55,
+       "length": 4,
+       "velocity": 95
+      },
+      {
+       "step": 14,
+       "note": 46,
+       "length": 4,
+       "velocity": 105
+      },
+      {
+       "step": 14,
+       "note": 50,
+       "length": 4,
+       "velocity": 105
+      },
+      {
+       "step": 14,
+       "note": 53,
+       "length": 4,
+       "velocity": 105
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "channel": 5,
+   "sound": {
+    "format": "nullwave-preset",
+    "version": 1,
+    "name": "STEEL HORIZON",
+    "engine": "SUPER",
+    "category": "pad",
+    "tags": [
+     "pad",
+     "dark",
+     "wide",
+     "evolving"
+    ],
+    "params": {
+     "0": 70,
+     "1": 90,
+     "2": 0,
+     "3": 5,
+     "4": 86,
+     "5": 100,
+     "6": 40,
+     "7": 70,
+     "8": 30,
+     "9": 60,
+     "10": 20,
+     "11": 90,
+     "12": 110,
+     "13": 0,
+     "14": 0,
+     "15": 0,
+     "16": 127,
+     "17": 0,
+     "18": 20,
+     "19": 80,
+     "20": 0,
+     "21": 0,
+     "22": 70,
+     "23": 6,
+     "24": 26,
+     "25": 110,
+     "26": 80,
+     "27": 127,
+     "28": 0,
+     "29": 1,
+     "30": 1,
+     "31": 127,
+     "32": 18,
+     "33": 1,
+     "34": 0,
+     "35": 0,
+     "36": 0,
+     "37": 0,
+     "38": 0,
+     "39": 0,
+     "40": 0,
+     "41": 30,
+     "42": 0,
+     "43": 0,
+     "44": 0,
+     "45": 0,
+     "46": 0,
+     "47": 0,
+     "48": 0,
+     "49": 20,
+     "50": 0,
+     "51": 0,
+     "52": 0,
+     "53": 3,
+     "54": 1,
+     "55": 64,
+     "56": 0,
+     "57": 127,
+     "58": 0,
+     "59": 0,
+     "60": 0,
+     "77": 100,
+     "78": 110,
+     "79": 80,
+     "80": 90
+    },
+    "mods": [
+     {
+      "src": "ENV2",
+      "dst": "CUT",
+      "amt": 40
+     },
+     {
+      "src": "LFO",
+      "dst": "CUT",
+      "amt": 20
+     },
+     {
+      "src": "ENV2",
+      "dst": "SHP",
+      "amt": 30
+     },
+     {
+      "src": "RND",
+      "dst": "PAN",
+      "amt": 30
+     }
+    ],
+    "slot": 14
+   },
+   "patterns": [
+    {
+     "pattern": 1,
+     "notes": [
+      {
+       "step": 0,
+       "note": 50,
+       "length": 64,
+       "velocity": 80
+      },
+      {
+       "step": 0,
+       "note": 53,
+       "length": 64,
+       "velocity": 80
+      },
+      {
+       "step": 0,
+       "note": 57,
+       "length": 64,
+       "velocity": 80
+      },
+      {
+       "step": 0,
+       "note": 62,
+       "length": 64,
+       "velocity": 80
+      }
+     ]
+    },
+    {
+     "pattern": 2,
+     "notes": [
+      {
+       "step": 0,
+       "note": 50,
+       "length": 64,
+       "velocity": 90
+      },
+      {
+       "step": 0,
+       "note": 53,
+       "length": 64,
+       "velocity": 90
+      },
+      {
+       "step": 0,
+       "note": 57,
+       "length": 64,
+       "velocity": 90
+      },
+      {
+       "step": 0,
+       "note": 62,
+       "length": 64,
+       "velocity": 90
+      }
+     ]
+    },
+    {
+     "pattern": 3,
+     "notes": [
+      {
+       "step": 0,
+       "note": 46,
+       "length": 64,
+       "velocity": 85
+      },
+      {
+       "step": 0,
+       "note": 50,
+       "length": 64,
+       "velocity": 85
+      },
+      {
+       "step": 0,
+       "note": 53,
+       "length": 64,
+       "velocity": 85
+      },
+      {
+       "step": 0,
+       "note": 58,
+       "length": 64,
+       "velocity": 85
+      }
+     ]
+    },
+    {
+     "pattern": 4,
+     "notes": [
+      {
+       "step": 0,
+       "note": 43,
+       "length": 64,
+       "velocity": 85
+      },
+      {
+       "step": 0,
+       "note": 50,
+       "length": 64,
+       "velocity": 85
+      },
+      {
+       "step": 0,
+       "note": 55,
+       "length": 64,
+       "velocity": 85
+      },
+      {
+       "step": 0,
+       "note": 58,
+       "length": 64,
+       "velocity": 85
+      }
+     ]
+    },
+    {
+     "pattern": 5,
+     "notes": [
+      {
+       "step": 0,
+       "note": 50,
+       "length": 64,
+       "velocity": 90
+      },
+      {
+       "step": 0,
+       "note": 53,
+       "length": 64,
+       "velocity": 90
+      },
+      {
+       "step": 0,
+       "note": 57,
+       "length": 64,
+       "velocity": 90
+      },
+      {
+       "step": 0,
+       "note": 62,
+       "length": 64,
+       "velocity": 90
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "channel": 6,
+   "sound": {
+    "format": "nullwave-preset",
+    "version": 1,
+    "name": "BREACH KIT",
+    "engine": "DRUM",
+    "category": "drums",
+    "tags": [
+     "drums",
+     "hard",
+     "punchy",
+     "dubstep"
+    ],
+    "params": {
+     "0": 0,
+     "1": 20,
+     "2": 0,
+     "3": 7,
+     "4": -3,
+     "5": 70,
+     "6": 80,
+     "7": 44,
+     "8": 14,
+     "9": 90,
+     "10": 66,
+     "11": 40,
+     "12": 100,
+     "13": 0,
+     "14": 0,
+     "15": 0,
+     "16": 127,
+     "17": 0,
+     "18": 0,
+     "19": 14,
+     "20": 0,
+     "21": 16,
+     "22": 12,
+     "23": 1,
+     "24": 40,
+     "25": 110,
+     "26": 26,
+     "27": 127,
+     "28": 0,
+     "29": 1,
+     "30": 1,
+     "31": 127,
+     "32": 40,
+     "33": 0,
+     "34": 0,
+     "35": 0,
+     "36": 0,
+     "37": 0,
+     "38": 0,
+     "39": 0,
+     "40": 0,
+     "41": 0,
+     "42": 0,
+     "43": 0,
+     "44": 0,
+     "45": 0,
+     "46": 0,
+     "47": 0,
+     "48": 0,
+     "49": 20,
+     "50": 0,
+     "51": 0,
+     "52": 0,
+     "53": 3,
+     "54": 1,
+     "55": 64,
+     "56": 0,
+     "57": 127,
+     "58": 0,
+     "59": 0,
+     "60": 0,
+     "77": 0,
+     "78": 40,
+     "79": 0,
+     "80": 20
+    },
+    "mods": [
+     {
+      "src": "VEL",
+      "dst": "CUT",
+      "amt": 20
+     }
+    ],
+    "slot": 17
+   },
+   "patterns": [
+    {
+     "pattern": 1,
+     "notes": [
+      {
+       "step": 0,
+       "note": 36,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 2,
+       "note": 42,
+       "length": 2,
+       "velocity": 70
+      },
+      {
+       "step": 6,
+       "note": 42,
+       "length": 2,
+       "velocity": 70
+      },
+      {
+       "step": 10,
+       "note": 42,
+       "length": 2,
+       "velocity": 70
+      },
+      {
+       "step": 14,
+       "note": 42,
+       "length": 2,
+       "velocity": 70
+      },
+      {
+       "step": 12,
+       "note": 37,
+       "length": 4,
+       "velocity": 70
+      }
+     ]
+    },
+    {
+     "pattern": 2,
+     "notes": [
+      {
+       "step": 0,
+       "note": 36,
+       "length": 4,
+       "velocity": 115
+      },
+      {
+       "step": 4,
+       "note": 36,
+       "length": 4,
+       "velocity": 115
+      },
+      {
+       "step": 8,
+       "note": 36,
+       "length": 4,
+       "velocity": 115
+      },
+      {
+       "step": 12,
+       "note": 36,
+       "length": 4,
+       "velocity": 115
+      },
+      {
+       "step": 8,
+       "note": 38,
+       "length": 2,
+       "velocity": 80
+      },
+      {
+       "step": 9,
+       "note": 38,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 10,
+       "note": 38,
+       "length": 2,
+       "velocity": 90
+      },
+      {
+       "step": 11,
+       "note": 38,
+       "length": 2,
+       "velocity": 95
+      },
+      {
+       "step": 12,
+       "note": 38,
+       "length": 2,
+       "velocity": 100
+      },
+      {
+       "step": 13,
+       "note": 38,
+       "length": 2,
+       "velocity": 105
+      },
+      {
+       "step": 14,
+       "note": 38,
+       "length": 2,
+       "velocity": 110
+      },
+      {
+       "step": 15,
+       "note": 38,
+       "length": 2,
+       "velocity": 115
+      },
+      {
+       "step": 2,
+       "note": 42,
+       "length": 2,
+       "velocity": 60
+      },
+      {
+       "step": 6,
+       "note": 42,
+       "length": 2,
+       "velocity": 60
+      },
+      {
+       "step": 10,
+       "note": 42,
+       "length": 2,
+       "velocity": 60
+      },
+      {
+       "step": 14,
+       "note": 42,
+       "length": 2,
+       "velocity": 60
+      }
+     ]
+    },
+    {
+     "pattern": 3,
+     "notes": [
+      {
+       "step": 0,
+       "note": 36,
+       "length": 4,
+       "velocity": 127
+      },
+      {
+       "step": 10,
+       "note": 36,
+       "length": 4,
+       "velocity": 120
+      },
+      {
+       "step": 8,
+       "note": 38,
+       "length": 4,
+       "velocity": 127
+      },
+      {
+       "step": 8,
+       "note": 39,
+       "length": 4,
+       "velocity": 100
+      },
+      {
+       "step": 0,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 1,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 2,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 3,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 4,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 5,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 6,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 7,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 8,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 9,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 10,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 11,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 12,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 13,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 14,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 15,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 14,
+       "note": 46,
+       "length": 4,
+       "velocity": 90
+      }
+     ]
+    },
+    {
+     "pattern": 4,
+     "notes": [
+      {
+       "step": 0,
+       "note": 45,
+       "length": 8,
+       "velocity": 90
+      },
+      {
+       "step": 6,
+       "note": 45,
+       "length": 8,
+       "velocity": 70
+      },
+      {
+       "step": 12,
+       "note": 45,
+       "length": 8,
+       "velocity": 80
+      },
+      {
+       "step": 4,
+       "note": 37,
+       "length": 2,
+       "velocity": 50
+      },
+      {
+       "step": 10,
+       "note": 37,
+       "length": 2,
+       "velocity": 50
+      }
+     ]
+    },
+    {
+     "pattern": 5,
+     "notes": [
+      {
+       "step": 0,
+       "note": 36,
+       "length": 4,
+       "velocity": 127
+      },
+      {
+       "step": 3,
+       "note": 36,
+       "length": 4,
+       "velocity": 100
+      },
+      {
+       "step": 10,
+       "note": 36,
+       "length": 4,
+       "velocity": 120
+      },
+      {
+       "step": 11,
+       "note": 36,
+       "length": 4,
+       "velocity": 90
+      },
+      {
+       "step": 8,
+       "note": 38,
+       "length": 4,
+       "velocity": 127
+      },
+      {
+       "step": 8,
+       "note": 39,
+       "length": 4,
+       "velocity": 110
+      },
+      {
+       "step": 15,
+       "note": 38,
+       "length": 2,
+       "velocity": 60
+      },
+      {
+       "step": 0,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 1,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 2,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 3,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 4,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 5,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 6,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 7,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 8,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 9,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 10,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 11,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 12,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 13,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 14,
+       "note": 42,
+       "length": 2,
+       "velocity": 85
+      },
+      {
+       "step": 15,
+       "note": 42,
+       "length": 2,
+       "velocity": 55
+      },
+      {
+       "step": 6,
+       "note": 46,
+       "length": 4,
+       "velocity": 90
+      },
+      {
+       "step": 14,
+       "note": 46,
+       "length": 4,
+       "velocity": 100
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "scenes": [
+  {
+   "scene": 1,
+   "name": "intro",
+   "patterns": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "mute": [
+    1,
+    3,
+    4
+   ]
+  },
+  {
+   "scene": 2,
+   "name": "build",
+   "patterns": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "mute": [
+    3
+   ]
+  },
+  {
+   "scene": 3,
+   "name": "drop",
+   "patterns": [
+    3,
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "mute": []
+  },
+  {
+   "scene": 4,
+   "name": "break",
+   "patterns": [
+    4,
+    4,
+    4,
+    4,
+    4,
+    4
+   ],
+   "mute": [
+    3,
+    4
+   ]
+  },
+  {
+   "scene": 5,
+   "name": "drop 2",
+   "patterns": [
+    5,
+    5,
+    5,
+    5,
+    5,
+    5
+   ],
+   "mute": []
+  }
+ ],
+ "song": {
+  "end": "stop",
+  "sections": [
+   {
+    "scene": 1,
+    "bars": 8
+   },
+   {
+    "scene": 2,
+    "bars": 8
+   },
+   {
+    "scene": 3,
+    "bars": 16
+   },
+   {
+    "scene": 4,
+    "bars": 8
+   },
+   {
+    "scene": 2,
+    "bars": 4
+   },
+   {
+    "scene": 5,
+    "bars": 16
+   }
+  ]
+ }
+}

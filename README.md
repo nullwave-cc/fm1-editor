@@ -17,11 +17,17 @@ firmware's browser emulator open in another tab of the same site, and:
   its EDITOR page move the editor's channel and pages;
 - shows what the FM-1 is doing (transport, tempo, bar and step, scene, battery) and each channel's engine, sound,
   level, mute and solo, live;
-- edits patterns a bar at a time on a step grid while the FM-1 plays, with the playhead;
-- edits the sixteen scenes and the song's chain of sections;
+- edits patterns on a piano roll: the whole pattern on a keyboard (a drum channel on its kit's lanes), notes drawn,
+  moved and lengthened with the mouse, a velocity lane, the playhead while the FM-1 plays, and a pattern picker; or a
+  bar at a time on the step grid;
+- edits the sixteen scenes and the song: an arrangement timeline of sections (scenes dragged in from a palette and
+  around, each as long as its bars and repeats, with the pattern each channel plays), and the chain as a table;
+- loads a whole song from a file (`nullwave-song`: tempo, sounds, patterns, scenes, sections) in one go;
 - loads the FM-1's factory sounds and user slots on a channel, also while it plays;
 - lists the FM-1's files by kind: download, upload, delete, back up all into one zip, restore only what changed;
 - keeps presets as JSON (the fm1 repo's `presets/` format): import, export, play on a channel, keep in a user slot;
+- lists the FM-1's own factory sounds, every engine's, by engine or by type with a search (shown without an FM-1
+  too): play one on any channel, load ticked ones on channels 1–6, or put a new song's default sounds back;
 - lists the soundbank's FM-1 sound packs (or a pack file opened from the computer): play any sound on a channel, add
   it to your presets, or send the whole pack, or only the sounds ticked, into the FM-1's user slots, each in its own
   slot, and if asked load them on channels 1–6. It reads the user slots first and says which ones it replaces.

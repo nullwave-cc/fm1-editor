@@ -30,3 +30,18 @@ export function needsFirmware(ed: Editor, what: string, cmds: number[]): HTMLEle
       ", switch it on, then Disconnect here and Connect again (with both there, the editor picks the FM-1 over USB first: add ?emulator to this page's address to use the emulator only)."),
     ed.canSound ? h("p", {}, "Sounds still edit live with this firmware: the Sound tab.") : "");
 }
+
+/** the first thing a tab shows without an FM-1: what it does, and the two ways in */
+export function onboarding(ed: Editor, title: string, what: string): HTMLElement {
+  return h("div", { class: "hello", "data-testid": "onboarding" },
+    h("div", { class: "kicker" }, "nullwave fm1 · ", h("b", {}, "editor")),
+    h("h2", {}, title),
+    h("p", { class: "lead" }, what),
+    h("div", { class: "row ways" },
+      h("button", { class: "btn solid", type: "button", "data-act": "hello-connect", onclick: () => ed.connect() }, "Connect your FM-1"),
+      h("a", { class: "btn", href: EMULATOR_URL, target: "_blank", rel: "noopener", "data-act": "hello-emulator" }, "Try the emulator")),
+    h("ol", { class: "steps" },
+      h("li", {}, "Plug the FM-1 in by USB, running nullwave. Chrome, Edge, Brave or Opera (they have Web MIDI); allow MIDI when the browser asks."),
+      h("li", {}, "No FM-1 at hand? Open the emulator, switch it on, come back here and press Connect."),
+      h("li", {}, "Nothing is written to the FM-1 without asking you first.")));
+}

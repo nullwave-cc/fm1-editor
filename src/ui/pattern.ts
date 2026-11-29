@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 nullwave contributors
-// The Pattern tab (0x71 STEPS): the selected channel's pattern a bar at a time. A step grid at the pattern's DIV:
+// The Pattern tab (0x71 STEPS): the selected channel's pattern as a piano roll (roll.ts), or a bar at a time. A step grid at the pattern's DIV:
 // click an empty step to put a note there, click a step to edit its notes (note, velocity, length, offset, ratchet,
 // FILL / NO FILL / DRONE). Each change writes the bar at once, as the FM-1 has it after (EDIT + OCT− undoes it there);
 // while the channel records the FM-1 says busy and the bar waits. The playhead comes as the FM-1 plays (0x82).
 import { CMD, LEN_UNIT, NF, ratchet, stepsInBar, TICKS_QUARTER, ViewError, withRatchet, type Bar, type Lane, type Note } from "../protocol";
 import { h } from "./dom";
-import { needsFirmware } from "./needs";
+import { needsFirmware, onboarding } from "./needs";
+import { pianoRoll } from "./roll";
 import type { Editor } from "./editor";
 
 /** each DIV's name (seq.h DIV_*) */
@@ -21,6 +22,16 @@ export function pattern(ed: Editor): HTMLElement {
   let writing: Promise<void> = Promise.resolve(), dirty = false;
 
   let lanes: Lane[] = [], lanesFor = -1;
+  // the view: the piano roll (the whole pattern) or the steps (a bar at a time), remembered
+  const VIEW_KEY = "nullwave-editor-pattern-view";
+  let view: "roll" | "steps" = (() => { try { return localStorage.getItem(VIEW_KEY) === "steps" ? "steps" : "roll"; } catch { return "roll"; } })();
+  const roll = pianoRoll(ed);
+  const viewTabs = () => h("div", { class: "groups", role: "tablist", "aria-label": "Pattern view" }, ...([["roll", "Piano roll"], ["steps", "Steps"]] as const).map(([v, label]) =>
+    h("button", { type: "button", role: "tab", "aria-selected": String(view === v), "data-view": v, onclick: () => {
+      view = v; try { localStorage.setItem(VIEW_KEY, v); } catch { /* private window */ }
+      if (v === "roll") void roll.load(true); else void load(true);
+      render();
+    } }, label)));
   // the bar's steps from the pattern's time (STEPS version 2: its step in ticks and its time signature)
   const steps = () => (data ? stepsInBar(data.time) : 16);
   const unit = () => Math.max(1, Math.round((data?.time.stepTicks ?? TICKS_QUARTER / 4) / LEN_UNIT));
@@ -111,7 +122,7 @@ export function pattern(ed: Editor): HTMLElement {
   };
 
   const render = () => {
-    if (!ed.fm1) { root.replaceChildren(h("h2", {}, "Pattern"), h("p", { class: "lead" }, "Connect an FM-1 to edit its patterns.")); return; }
+    if (!ed.fm1) { root.replaceChildren(onboarding(ed, "Draw your patterns.", "A piano roll of the selected channel's pattern, live on the FM-1: draw notes, drag them, set how hard they play, while it plays.")); return; }
     if (!ed.views) {
       root.replaceChildren(h("h2", {}, "Pattern"), needsFirmware(ed, "Editing patterns", [CMD.STATE, CMD.STEPS]));
       return;
@@ -125,6 +136,7 @@ export function pattern(ed: Editor): HTMLElement {
       data ? h("span", { class: "pill" }, `${bars} bar${bars > 1 ? "s" : ""} · ${data.time.beats}/${data.time.unit} · ${DIV_NAMES[data.div] ?? data.div}`) : "",
       lanes.length ? h("span", { class: "pill" }, `kit · ${lanes.length} lanes`) : "",
       recording ? h("span", { class: "pill rec" }, "recording") : "");
+    if (view === "roll") { root.replaceChildren(head2, viewTabs(), roll.el); return; }
     const barSel = h("div", { class: "groups", role: "tablist", "aria-label": "Bars" }, ...Array.from({ length: 8 }, (_, b) =>
       h("button", { type: "button", role: "tab", "aria-selected": String(b === bar), disabled: b >= bars, "data-bar": b,
         onclick: () => { bar = b; sel = null; load(true); } }, `BAR ${b + 1}`)));
@@ -165,7 +177,7 @@ export function pattern(ed: Editor): HTMLElement {
           });
           return c;
         })])) : null;
-    const parts: HTMLElement[] = [head2, barSel, laneGrid ?? grid, h("p", { class: `pstatus${statusErr ? " err" : ""}`, role: "status", "data-testid": "pattern-status" }, status)];
+    const parts: HTMLElement[] = [head2, viewTabs(), barSel, laneGrid ?? grid, h("p", { class: `pstatus${statusErr ? " err" : ""}`, role: "status", "data-testid": "pattern-status" }, status)];
     if (sel !== null && sel < n) {
       const ns = at(sel);
       parts.push(h("div", { class: "stepedit", "data-testid": "step-editor" },
@@ -187,6 +199,7 @@ export function pattern(ed: Editor): HTMLElement {
     if (s === head && b === headBar) return;
     root.querySelectorAll(".cell.head, .lc.head").forEach((e) => e.classList.remove("head"));
     head = s; headBar = b;
+    roll.head(b, s);
     if (b === bar && s !== null) root.querySelectorAll(`.cell[data-step="${s}"], .lc[data-step="${s}"]`).forEach((e) => e.classList.add("head"));
   };
 
@@ -198,13 +211,16 @@ export function pattern(ed: Editor): HTMLElement {
       render();
     }
     if (t === "channel" || t === "tab") {
-      if (ed.tab === "pattern") { if (`${ed.channel}:${bar}` !== loadedFor) { sel = null; bar = 0; lanesFor = -1; } load(); }
+      if (ed.tab === "pattern") {
+        if (view === "roll") { void roll.load(); render(); }
+        else { if (`${ed.channel}:${bar}` !== loadedFor) { sel = null; bar = 0; lanesFor = -1; } load(); }
+      }
       subscribe();
     }
     if (t === "state" && ed.fm && ed.tab === "pattern") {
       const c = ed.fm.channels[ed.channel];
       const k = `${ed.channel}:${c.pattern}:${c.bars}:${c.engine}:${c.time ? `${c.time.div}:${c.time.stepTicks}` : ""}`;
-      if (k !== lastPat) { const first = !lastPat; lastPat = k; lanesFor = -1; if (!first) load(true); }
+      if (k !== lastPat) { const first = !lastPat; lastPat = k; lanesFor = -1; if (!first) { if (view === "roll") { void roll.load(true); render(); } else load(true); } }
       if (ed.fm.bar === null) setHead(null, null);
     }
   });
