@@ -1,6 +1,6 @@
 {
   "name": "nullwave-editor",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "The nullwave editor for the FM-1: sounds, presets and backups over USB MIDI, in the browser.",
   "license": "MPL-2.0",
