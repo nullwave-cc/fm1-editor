@@ -85,7 +85,10 @@ test("the MOD page: eight slots, VIA, routes added, stacked, dragged, cleared, l
   await ed.mouse.move(b.x + b.width / 2, b.y + b.height / 2 - 40, { steps: 8 });
   await ed.mouse.up();
   await expect.poll(async () => (await slot(ed, 3)).slice(0, 2)).toEqual([2, 11]);
-  expect((await slot(ed, 3))[2]).toBeGreaterThan(15);
+  await expect.poll(async () => (await slot(ed, 3))[2]).toBeGreaterThan(15);
+  // (the drag's last value reaches the FM-1 after its throttle: the cell's number and the FM-1's agree once it has)
+  const shown = async () => Number(await cell.locator(".n").textContent());
+  await expect.poll(async () => (await slot(ed, 3))[2] === await shown()).toBe(true);
   await cell.focus();
   const amt = (await slot(ed, 3))[2] as number;
   await ed.keyboard.press("ArrowDown");
