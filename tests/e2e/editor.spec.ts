@@ -124,11 +124,11 @@ test("the editor drives the emulated FM-1", async ({ context }) => {
   await ed.getByRole("tab", { name: "Library" }).click();
   const dl = ed.waitForEvent("download");
   await ed.locator('[data-act="backup"]').click();
-  // named by the unit's identity, as the capability answer gives it (FM-1_60 and the build's digits)
+  // named by the unit's identity, as the capability answer gives it (FM-1_248 and the build's digits)
   const identity = await ed.evaluate(() => (window as unknown as { nwEditor: { cap: { identity: string } } }).nwEditor.cap.identity);
-  expect(identity).toMatch(/^FM-1_60\d+$/);
+  expect(identity).toMatch(/^FM-1_248\d+$/);
   const name = (await dl).suggestedFilename();
-  expect(name).toMatch(/^nullwave-FM-1_60\d+-\d{8}-\d{4}\.zip$/);
+  expect(name).toMatch(/^nullwave-FM-1_248\d+-\d{8}-\d{4}\.zip$/);
   expect(name.startsWith(`nullwave-${identity}-`)).toBe(true);
   await expect(ed.getByTestId("log")).toContainText(/backed up \d+ files/);
 
