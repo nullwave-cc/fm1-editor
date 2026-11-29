@@ -65,7 +65,7 @@ npm run build      # dist/, for /fm1/editor/ (BASE=/other/ to change)
 
 `EDITOR_VERSION` and `FM1_VERSION` stamp the editor's version (else package.json's) and the firmware it goes with
 into the build (Settings, About). `SOUNDBANK_URL` is where a build reads the sound packs (the soundbank's root, ending
-in `/`; by default its 1.2.0 release on raw.githubusercontent.com, which allows any origin). `FM1_EMU` names the emulator the dev server and the end-to-end tests use, `NW_PORT` the dev server's port
+in `/`; by default its 1.3.0 release on raw.githubusercontent.com, which allows any origin). `FM1_EMU` names the emulator the dev server and the end-to-end tests use, `NW_PORT` the dev server's port
 (default 5178).
 
 The editor is served at https://nullwave.cc/fm1/editor/, beside the emulator at /fm1/emulator/ and the installer at

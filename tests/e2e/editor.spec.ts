@@ -29,6 +29,13 @@ async function settled<T>(read: () => Promise<T>, timeout = 5000): Promise<T> {
   throw new Error(`no settled value in ${timeout} ms (last ${String(last)})`);
 }
 
+/* a line in the editor's log history (not only its last line: a value the FM-1 pushes meanwhile, FLASH WRITES say,
+   can follow it there) */
+async function logged(ed: Page, re: RegExp): Promise<void> {
+  await expect.poll(() => ed.evaluate((src) => (window as unknown as { nwEditor: { logs: { text: string }[] } })
+    .nwEditor.logs.some((l) => new RegExp(src).test(l.text)), re.source), { timeout: 10000 }).toBe(true);
+}
+
 test("the editor drives the emulated FM-1", async ({ context }) => {
   const emu = await context.newPage();
   await emulator(emu);
@@ -42,7 +49,7 @@ test("the editor drives the emulated FM-1", async ({ context }) => {
   // the capability query: nullwave, with the editor's tag
   await expect(ed.getByTestId("firmware")).toContainText("nullwave");
   await expect(ed.getByTestId("firmware")).toContainText("nullwave/3");
-  await expect(ed.getByTestId("log")).toContainText(/connected: nullwave .* over the emulator/);
+  await logged(ed, /connected: nullwave .* over the emulator/);
 
   // the parameters, listed by group from 0x62
   await expect(ed.locator('.groups [data-group="osc"]')).toBeVisible();
@@ -130,7 +137,7 @@ test("the editor drives the emulated FM-1", async ({ context }) => {
   const name = (await dl).suggestedFilename();
   expect(name).toMatch(/^nullwave-FM-1_248\d+-\d{8}-\d{4}\.zip$/);
   expect(name.startsWith(`nullwave-${identity}-`)).toBe(true);
-  await expect(ed.getByTestId("log")).toContainText(/backed up \d+ files/);
+  await logged(ed, /backed up \d+ files/);
 
   // Pattern shows its piano roll, and the step grid a click away
   await ed.getByRole("tab", { name: "Pattern" }).click();
@@ -168,11 +175,11 @@ test("restore sends only what changed; a preset kept in a user slot asks first",
   const dl = ed.waitForEvent("download");
   await ed.locator('[data-act="backup"]').click();
   const zipPath = await (await dl).path();
-  await expect(ed.getByTestId("log")).toContainText(/backed up \d+ files/);
+  await logged(ed, /backed up \d+ files/);
   const chooser = ed.waitForEvent("filechooser");
   await ed.locator('[data-act="restore"]').click();
   await (await chooser).setFiles(zipPath);
-  await expect(ed.getByTestId("log")).toContainText("restore: nothing to send");
+  await logged(ed, /restore: nothing to send/);
 
   const pick = ed.waitForEvent("filechooser");
   await ed.getByRole("button", { name: "Import JSON" }).click();
@@ -346,7 +353,8 @@ test("v3: transport from the editor, tempo, scenes launched, mode, globals, kit 
   await knob1.press("ArrowUp");
   await knob1.press("ArrowUp");
   await expect.poll(() => getParam(0xf000)).toBeGreaterThan(2);
-  await expect.poll(async () => Number(await root.inputValue())).toBe(await getParam(0xf000) as number);
+  // (both read each time: the second step can land after the first is seen)
+  await expect.poll(async () => Number(await root.inputValue()) === await getParam(0xf000)).toBe(true);
 
   // scenes launched from the Song tab, and LOOP / SONG
   await ed.getByRole("tab", { name: "Song" }).click();

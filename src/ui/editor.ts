@@ -363,7 +363,8 @@ export class Editor {
     }
     if (!ids.length) return;
     this.emit("values", ids);
-    const named = ids.filter((id) => id !== ID_SHAPE_NOW && id !== ID_WAVEFORM).map((id) => {
+    // (read-only values, the FM-1's diagnostics such as FLASH WRITES, update but are not logged)
+    const named = ids.filter((id) => id !== ID_SHAPE_NOW && id !== ID_WAVEFORM && !this.byId.get(id)?.readonly).map((id) => {
       const p = this.byId.get(id);
       const val = this.values.get(id)!;
       return p ? `${p.name} ${p.type === "enum" ? p.labels[val - p.min] ?? val : val}` : `${id} ${val}`;
