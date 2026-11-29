@@ -132,3 +132,20 @@ describe("JSON presets with eight slots", () => {
       "mods":[{"src":"LFO","dst":"PIT","amt":1,"via":"TILT"}]}`))).toThrow(/via/);
   });
 });
+
+describe("CHIP's drawing (LOFI)", () => {
+  it("draws each WAVE at CHIP's levels, the pulse from DUTY", async () => {
+    const { chipWave, CHIP_LEVELS } = await import("../../src/protocol");
+    const pls = chipWave(0, 0, 0.25, 100);
+    expect(pls.name).toBe("CHIP PULSE");
+    expect(pls.points!.filter((y) => y === 1).length).toBeGreaterThan(20);
+    expect(pls.points!.filter((y) => y === 1).length).toBeLessThan(35);
+    // 4BIT: at most 16 levels; 1BIT: two
+    for (const w of [1, 2, 4]) {
+      expect(new Set(chipWave(w, 0, 0.5, 400).points).size).toBeLessThanOrEqual(CHIP_LEVELS[0]);
+      expect(new Set(chipWave(w, 3, 0.5, 400).points).size).toBeLessThanOrEqual(2);
+    }
+    expect(chipWave(2, 2, 0.5, 100).points![0]).toBeCloseTo(-1, 1);   // (SAW rises)
+    expect(chipWave(3, 0, 0.5, 100).points!.every((y) => y >= -1 && y <= 1)).toBe(true);
+  });
+});

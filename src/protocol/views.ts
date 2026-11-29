@@ -88,6 +88,13 @@ export function encodeLaunch(scene: number, v = VIEWS_VERSION): number[] {
   return [v, 5, scene];
 }
 export const encodeMode = (mode: number, v = VIEWS_VERSION): number[] => [v, 6, mode ? 1 : 0];
+/** STATE op 7 MUTE, op 8 SOLO: the channels muted or soloed, a bit each (bit 0 channel 1). Spoken as STATE version 3
+ *  (editor_cmds 70:3: version 2's state, and these two ops); an older firmware gets version 2 or 1 and no buttons */
+export const STATE_MUTE_SOLO = 3;
+export const encodeMute = (mask: number, v = VIEWS_VERSION): number[] => [v, 7, mask & 0x3f];
+export const encodeSolo = (mask: number, v = VIEWS_VERSION): number[] => [v, 8, mask & 0x3f];
+/** a channel's bit toggled in a mask */
+export const toggleBit = (mask: number, ch: number): number => (mask ^ (1 << ch)) & 0x3f;
 
 const ff = (v: number): number | null => (v === 0xff ? null : v);
 /** the state, from an answer (get, subscribe) or a push (op 0x80) */
@@ -286,6 +293,10 @@ export class Views {
   tempo(bpm: number): Promise<State> { return this.op(encodeTempo(bpm, this.sv), "TEMPO"); }
   launch(scene: number): Promise<State> { return this.op(encodeLaunch(scene, this.sv), "LAUNCH"); }
   mode(m: number): Promise<State> { return this.op(encodeMode(m, this.sv), "MODE"); }
+  /** the channels muted (a bit each), as MUTE on the FM-1 sets them; firmware with editor_cmds 70:3 */
+  mute(mask: number): Promise<State> { return this.op(encodeMute(mask, this.sv), "MUTE"); }
+  /** the channels soloed (a bit each); firmware with editor_cmds 70:3 */
+  solo(mask: number): Promise<State> { return this.op(encodeSolo(mask, this.sv), "SOLO"); }
   async readBar(channel: number, bar: number): Promise<Bar> { return decodeBar(await this.req(CMD.STEPS, encodeStepsRead(channel, bar, this.tv))); }
   async writeBar(channel: number, bar: number, notes: Note[]): Promise<Bar> { return decodeBar(await this.req(CMD.STEPS, encodeStepsWrite(channel, bar, notes, this.tv))); }
   async lanes(channel: number): Promise<Lane[]> { return decodeLanes(await this.req(CMD.PRESETS, encodeLanes(channel))).lanes; }

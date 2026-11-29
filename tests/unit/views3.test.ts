@@ -29,7 +29,7 @@ describe("the capability's tags", () => {
   });
   it("speaks no more than the editor knows, and version 1 without editor_cmds", () => {
     const cap = (extras: Record<string, string>) => ({ extras }) as never;
-    expect(editorSupport(cap({ editor: "nullwave/3", editor_cmds: "70:9,71:1,7f:3" })).cmds).toEqual({ 0x70: 2, 0x71: 1 });
+    expect(editorSupport(cap({ editor: "nullwave/3", editor_cmds: "70:9,71:1,7f:3" })).cmds).toEqual({ 0x70: 3, 0x71: 1 });
     expect(editorSupport(cap({ editor: "nullwave/3" })).cmds[0x70]).toBe(1);
     expect(editorSupport(cap({ editor: "nullwave/2" })).cmds[0x70]).toBeUndefined();
   });

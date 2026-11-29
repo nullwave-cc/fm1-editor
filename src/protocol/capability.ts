@@ -95,7 +95,7 @@ export interface EditorSupport {
   mod: number;
 }
 /** the highest version of each nullwave command this editor speaks */
-export const EDITOR_SPEAKS: Record<number, number> = { 0x70: 2, 0x71: 2, 0x72: 1, 0x73: 1, 0x74: 1, 0x75: 1, 0x76: 1 };
+export const EDITOR_SPEAKS: Record<number, number> = { 0x70: 3, 0x71: 2, 0x72: 1, 0x73: 1, 0x74: 1, 0x75: 1, 0x76: 1 };
 
 /** what this editor can do with this firmware, by its extras tag editor=nullwave/N. A newer protocol than this
  *  editor's is used in full for the commands this editor knows (each at the lower of the two versions): never files only */

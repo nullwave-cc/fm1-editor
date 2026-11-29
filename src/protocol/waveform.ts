@@ -44,3 +44,33 @@ export function wave(w: number, shapeNow: number, n = 128): Wave {
   for (let i = 0; i <= n; i++) points.push(waveAt(w, s, i / n) as number);
   return { name, points, stack: name.startsWith("SUPER") ? 6 : 0 };
 }
+
+// ------------------------------------------------------------------ CHIP (LOFI)
+/** LOFI's CHIP (EDIT 1): how many levels its output has (4BIT, 4B/2, 8BIT, 1BIT, STEP) */
+export const CHIP_LEVELS = [16, 8, 256, 2, 4];
+/** a fixed 32-step table, standing in for WRAM's wave (a sine with a harmonic, as a chip's wave RAM holds) */
+const WRAM = Array.from({ length: 32 }, (_, i) => 0.75 * Math.sin((2 * Math.PI * i) / 32) + 0.25 * Math.sin((6 * Math.PI * i) / 32));
+/** one cycle of LOFI's oscillator: WAVE (EDIT 2: PLS, TRI, SAW, NOIS, WRAM) at CHIP's resolution, the pulse's width
+ *  from DUTY (the shape, 0..1). `n` segments (n + 1 points), y in -1..1 */
+export function chipWave(waveIx: number, chipIx: number, duty: number, n = 128): Wave {
+  const levels = CHIP_LEVELS[chipIx] ?? 16;
+  const q = (y: number) => {               // (the output held to the chip's levels)
+    if (levels <= 2) return y >= 0 ? 1 : -1;
+    const k = Math.round(((y + 1) / 2) * (levels - 1));
+    return (k / (levels - 1)) * 2 - 1;
+  };
+  const at = (x: number): number => {
+    switch (waveIx) {
+      case 0: return x < 0.05 + 0.9 * duty ? 1 : -1;                       // PLS
+      case 1: return q(-tri((x + 0.75) % 1));                              // TRI (a chip's stepped triangle)
+      case 2: return q(2 * x - 1);                                         // SAW
+      case 3: { const k = Math.floor(x * 24); const r = Math.sin(k * 12.9898 + 4.1) * 43758.5453; return q((r - Math.floor(r)) * 2 - 1); }   // NOIS
+      case 4: return q(WRAM[Math.min(31, Math.floor(x * 32))]);            // WRAM
+      default: return 0;
+    }
+  };
+  const names = ["PULSE", "TRI", "SAW", "NOISE", "WAVE RAM"];
+  const points: number[] = [];
+  for (let i = 0; i <= n; i++) points.push(at(i / n));
+  return { name: `CHIP ${names[waveIx] ?? ""}`.trim(), points, stack: 0 };
+}

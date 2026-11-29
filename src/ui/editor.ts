@@ -4,7 +4,7 @@
 // the follow (FOCUS, NAV, HELLO-FOCUS), and the preset library. The views (topbar.ts, channels.ts, sound.ts, ...)
 // draw from it and call it; it never touches the DOM.
 import {
-  CHANNELS, ENGINES, MOD_LEVEL_MATRIX, MOD_SLOTS, slotIds, FileError, sendPack, type PackPlan, Fm1, focusTitle, GROUPS, HELLO_REASON, ID_ENGINE, ID_SHAPE_NOW, ID_WAVEFORM, LinkError, NAV,
+  CHANNELS, CHF, ENGINES, MOD_LEVEL_MATRIX, STATE_MUTE_SOLO, toggleBit, MOD_SLOTS, slotIds, FileError, sendPack, type PackPlan, Fm1, focusTitle, GROUPS, HELLO_REASON, ID_ENGINE, ID_SHAPE_NOW, ID_WAVEFORM, LinkError, NAV,
   type Capability, type FactoryPreset, type FileInfo, type HelloFocus, type Nav, type Param, type PresetJson, type State, ViewError, ParamError, type Views,
 } from "../protocol";
 import { accesses, find, wireOf, type Accesses } from "../transport/connect";
@@ -132,6 +132,48 @@ export class Editor {
     }
   }
 
+  // ------------------------------------------------------------- other editors
+  /** other editor tabs of this browser connected to an FM-1 too (the same emulator or USB port: they would fight over
+   *  its channel and its focus), told over a BroadcastChannel while connected */
+  others = 0;
+  private presence: BroadcastChannel | null = null;
+  private presenceTimer: ReturnType<typeof setInterval> | null = null;
+  private seen = new Map<string, number>();
+  private readonly me = Math.random().toString(36).slice(2);
+  private startPresence(): void {
+    if (this.presence || typeof BroadcastChannel === "undefined") return;
+    const bc = new BroadcastChannel("nullwave-editor");
+    this.presence = bc;
+    const tally = () => {
+      const now = Date.now();
+      for (const [k, t] of this.seen) if (now - t > 5000) this.seen.delete(k);
+      const n = this.seen.size;
+      if (n !== this.others) {
+        this.others = n;
+        if (n) this.log(`another editor tab is connected to an FM-1 in this browser: the two would fight over its channel. Close the other one (or Disconnect it).`, true);
+        this.emit("conn");
+      }
+    };
+    bc.onmessage = (e: MessageEvent) => {
+      const m = e.data as { t?: string; id?: string };
+      if (!m || m.id === this.me) return;
+      if (m.t === "on") this.seen.set(m.id!, Date.now());
+      if (m.t === "off") this.seen.delete(m.id!);
+      tally();
+    };
+    const beat = () => { bc.postMessage({ t: "on", id: this.me }); tally(); };
+    beat();
+    this.presenceTimer = setInterval(beat, 2000);
+  }
+  private stopPresence(): void {
+    if (this.presenceTimer) clearInterval(this.presenceTimer);
+    this.presenceTimer = null;
+    try { this.presence?.postMessage({ t: "off", id: this.me }); this.presence?.close(); } catch { /* closed */ }
+    this.presence = null;
+    this.seen.clear();
+    if (this.others) { this.others = 0; this.emit("conn"); }
+  }
+
   private async open(pair: PortPair): Promise<void> {
     const fm1 = new Fm1(wireOf(pair));
     this.fm1 = fm1;
@@ -139,6 +181,7 @@ export class Editor {
     const cap = await fm1.hello();
     this.cap = cap;
     this.state = "on";
+    this.startPresence();
     this.emit("conn");
     this.log(`connected: ${cap.name} ${cap.appVersion} (${cap.identity}) over ${pair.kind === "emulator" ? "the emulator" : `USB, ${pair.name}`}`);
     if (fm1.support!.why) this.log(fm1.support!.why, fm1.support!.level === "files");
@@ -165,7 +208,8 @@ export class Editor {
       await fm1.params.watch(true);
       await new Promise((r) => setTimeout(r, 250));      // (a new USB session sends HELLO-FOCUS with the FM-1's channel)
       const h = hello as HelloFocus | null;
-      await this.loadChannel(h ? h.channel : this.fm ? this.fm.channel : this.channel, { focus: true });
+      // (the FM-1's channel to start with, unless the user has picked one here meanwhile)
+      await this.loadChannel(this.asked >= 0 ? this.asked : h ? h.channel : this.fm ? this.fm.channel : this.channel, { focus: true });
     }
     await this.refreshFiles();
   }
@@ -177,6 +221,8 @@ export class Editor {
         .finally(() => fm1.close());
       else fm1.close();
     }
+    this.stopPresence();
+    this.asked = -1;
     this.fm1 = null;
     this.pair = null;
     this.cap = null;
@@ -218,6 +264,15 @@ export class Editor {
 
   // ------------------------------------------------------------ parameters
   /** the FM-1's selected channel becomes ch (with the follow, FOCUS selects it on the FM-1), then its parameters */
+  /** the channel the user picked here, and until when the FM-1's echoes of an earlier channel are not followed */
+  private asked = -1;
+  private pickedUntil = 0;
+  /** the user picks a channel in the editor: it stays picked (the FM-1 follows through FOCUS) */
+  pickChannel(ch: number): void {
+    this.asked = ch;
+    this.pickedUntil = performance.now() + 2000;
+    if (this.channel !== ch || !this.following) this.loadChannel(ch, { focus: true });
+  }
   loadChannel(ch: number, { focus = false } = {}): Promise<void> {
     this.loading = this.loading.then(() => this.doLoad(ch, focus)).catch((e) => this.fail("reading the channel", e));
     return this.loading;
@@ -226,6 +281,8 @@ export class Editor {
   private async doLoad(ch: number, focus: boolean): Promise<void> {
     const fm1 = this.fm1;
     if (!fm1 || !this.canSound) return;
+    // (the watch reports the new channel's values as changes while it is read: the editor's own doing, not logged)
+    if (ch !== this.channel) this.quietUntil = Date.now() + 1500;
     this.channel = ch;
     this.emit("channel");
     if (this.canFollow && (focus || this.following)) await this.sendFocus();   // (selects the channel on the FM-1)
@@ -393,7 +450,10 @@ export class Editor {
   private onHello(h: HelloFocus): void {
     this.log(`the FM-1 asks for the focus: ${HELLO_REASON[h.reason] ?? `reason ${h.reason}`}, channel ${h.channel + 1}`);
     if (!this.canSound || !this.params.length) return;    // (connecting: the load that follows sends it)
-    if (h.channel !== this.channel && h.channel < CHANNELS) this.loadChannel(h.channel, { focus: true });
+    // EDITOR opened on the FM-1 (reason 1): the user chose there, the editor takes the FM-1's channel. A new USB
+    // session (reason 0) once connected: the editor keeps the channel the user picked here, and FOCUS gives it back
+    const theirs = h.reason === 1 && performance.now() > this.pickedUntil;
+    if (theirs && h.channel !== this.channel && h.channel < CHANNELS) this.loadChannel(h.channel, { focus: true });
     else this.sendFocus();
   }
 
@@ -510,13 +570,32 @@ export class Editor {
     this.fm = s;
     this.emit("state");
     if (!was) return;
-    // the FM-1 changed channel by itself (off its EDITOR page): the editor shows that channel
-    if (s.channel !== this.channel && !this.following && this.canSound) this.loadChannel(s.channel);
+    // the FM-1's channel changed ON the FM-1 (its own channel keys, off its EDITOR page): the editor shows it. Only a
+    // change in the FM-1's own channel counts, never a state that merely differs from the editor's (a push from before
+    // the editor's FOCUS arrived, a mute's answer): the editor's channel is the one the user picked
+    const moved = s.channel !== was.channel && s.channel !== this.channel && s.channel !== this.asked;
+    if (moved && !this.following && this.canSound && performance.now() > this.pickedUntil) this.loadChannel(s.channel);
     // the selected channel's engine changed on the FM-1 (PRESETS, a preset loaded): its parameters again
     else if (was.channels[this.channel].engine !== s.channels[this.channel].engine && Date.now() >= this.quietUntil) this.loadChannel(this.channel);
   }
 
   /** a transport op on the FM-1 (PLAY, REC, TEMPO, LAUNCH, MODE): the state it answers, or why it was refused */
+  /** the FM-1 takes mute and solo from the editor: 0x70 STATE ops 7, 8, spoken as STATE version 3 (editor_cmds 70:3) */
+  get canMuteSolo(): boolean { return this.views && (this.fm1?.views.ver[0x70] ?? 0) >= STATE_MUTE_SOLO; }
+  /** the channels muted or soloed now, a bit each, from the state */
+  maskOf(flag: number): number { return (this.fm?.channels ?? []).reduce((m, c, ch) => (c.flags & flag ? m | (1 << ch) : m), 0); }
+  /** a channel's mute (or solo) turned over, the others kept */
+  toggleMute(ch: number): Promise<boolean> {
+    if (!this.canMuteSolo) return Promise.resolve(false);
+    const m = toggleBit(this.maskOf(CHF.MUTED), ch);
+    return this.transport(`channel ${ch + 1} ${m & (1 << ch) ? "muted" : "unmuted"}`, (v) => v.mute(m));
+  }
+  toggleSolo(ch: number): Promise<boolean> {
+    if (!this.canMuteSolo) return Promise.resolve(false);
+    const m = toggleBit(this.maskOf(CHF.SOLOED), ch);
+    return this.transport(`channel ${ch + 1} ${m & (1 << ch) ? "soloed" : "unsoloed"}`, (v) => v.solo(m));
+  }
+
   async transport(what: string, fn: (v: Views) => Promise<State>): Promise<boolean> {
     if (!this.fm1 || !this.views) return false;
     try {

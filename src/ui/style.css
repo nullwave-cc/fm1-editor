@@ -98,17 +98,29 @@ a:hover { color: var(--fg); border-bottom-color: var(--red); }
 .strip::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--c); opacity: .55; }
 .strip[aria-selected="true"]::before { opacity: 1; width: 3px; }
 .strip[aria-selected="true"] { background: color-mix(in srgb, var(--fg) 4%, transparent); }
-.strip[data-muted="1"] .eng, .strip[data-muted="1"] .pre { opacity: .45; }
-.strip .sel { display: grid; gap: 2px; background: none; border: 0; text-align: left; cursor: pointer; color: inherit; padding: 0; grid-column: 1; }
+.strip[data-silent="1"] .sel, .strip[data-silent="1"] .pre, .strip[data-silent="1"] .info, .strip[data-silent="1"] .meter { opacity: .4; }
+.strip[data-silent="1"]::before { opacity: .2; }
+.strip .sel { display: grid; gap: 2px; background: none; border: 0; text-align: left; cursor: pointer; color: inherit; padding: 0; grid-column: 1; min-width: 0; }
 .strip .sel:disabled { cursor: default; }
+.strip .sel:focus-visible { outline: 2px solid var(--red); outline-offset: 4px; }
+.strip:hover .sel:not(:disabled) .n { color: var(--text); }
 .strip .n { font: 12px var(--mono); color: var(--faint); }
 .strip[aria-selected="true"] .n { color: var(--fg); }
 .strip .eng { font-weight: 500; color: var(--fg); }
 .strip .pre { font: 12px var(--mono); color: var(--dim); grid-column: 1 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .strip .info { font: 11px var(--mono); color: var(--faint); grid-column: 1 / -1; min-height: 1em; }
-.strip .ms { display: flex; gap: 4px; grid-row: 1; grid-column: 2; align-self: center; }
-.strip .ms span { font: 11px var(--mono); width: 20px; height: 20px; display: grid; place-items: center; border: 1px solid var(--edge); border-radius: 3px; color: var(--faint); }
-.strip .ms span[data-on="1"] { color: var(--bg); background: var(--fg); border-color: var(--fg); }
+.strip .ms { display: flex; gap: 6px; grid-row: 1; grid-column: 2; align-self: center; }
+/* (fixed size and border either way: a toggle moves nothing) */
+.strip .ms .msb { font: 600 12px var(--mono); width: 28px; height: 28px; padding: 0; display: grid; place-items: center; background: none;
+                  border: 1px solid var(--edge); border-radius: 6px; color: var(--faint); transition: background-color .12s, border-color .12s, color .12s; }
+.strip .ms .msb:not(:disabled) { cursor: pointer; color: var(--text); }
+.strip .ms .msb:not(:disabled):hover { border-color: var(--fg); color: var(--fg); }
+.strip .ms .msb:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.strip .ms .msb:disabled { cursor: not-allowed; opacity: .7; }
+.strip .ms .msb[data-act="mute"][data-on="1"] { color: var(--bg); background: var(--fg); border-color: var(--fg); }
+.strip .ms .msb[data-act="solo"][data-on="1"] { color: #fff; background: var(--red); border-color: var(--red); }
+.strip .ms .msb:disabled[data-on="1"] { opacity: 1; }
+.chans .note.warn { color: var(--red); border-left: 2px solid var(--red); }
 .strip .meter { grid-column: 1 / -1; height: 1px; background: var(--edge); margin-top: 6px; position: relative; }
 .strip .meter i { position: absolute; left: 0; top: 0; height: 1px; background: var(--dim); }
 .strip .meter i[data-heard="1"] { background: var(--c); }
@@ -311,7 +323,12 @@ dialog .row { margin-top: 20px; justify-content: flex-end; }
   .strip .sel { text-align: center; justify-items: center; }
   .strip::before { left: 0; right: 0; top: auto; bottom: 0; height: 2px; width: auto; }
   .strip[aria-selected="true"]::before { height: 3px; width: auto; }
-  .strip .pre, .strip .ms, .strip .meter, .strip .info, .strip .pick, .chans .note { display: none; }
+  .strip .pre, .strip .meter, .strip .info, .strip .pick { display: none; }
+  /* (a phone: the channel tab, then its M and S under it, each still a full 28px target) */
+  .strip { gap: 6px; }
+  .strip .ms { grid-row: auto; grid-column: 1; justify-self: center; }
+  .chans .note:not(.warn) { display: none; }
+  .chans .note.warn { flex: 0 0 100%; }
   .strip .eng { font-size: 12px; font-family: var(--mono); font-weight: 400; color: var(--dim); }
   .strip[aria-selected="true"] .eng { color: var(--fg); }
   .tabs { padding: 0 16px; gap: 20px; }
@@ -428,7 +445,7 @@ dialog .chplan select { appearance: none; background: none; border: 1px solid va
 .drawing[data-viz] .cap span.ro { color: var(--text); }
 .viz .zone { stroke: var(--edge); stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
 .viz .fill { fill: color-mix(in srgb, var(--red) 12%, transparent); stroke: none; }
-.viz .wv.off { stroke: var(--faint); stroke-dasharray: 4 4; }
+.viz .wv.off, .drawing .wv.off { stroke: var(--faint); stroke-dasharray: 4 4; }
 .viz .hnd { cursor: grab; outline: none; }
 .viz .hnd circle { fill: var(--bg); stroke: var(--red); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .viz .hnd circle.hit { fill: transparent; stroke: none; }

@@ -4,7 +4,7 @@
 // lfo, fx, mod), its parameters as knobs and lists, the oscillator's live drawing (WAVEFORM, SHAPE NOW), the
 // envelopes, the LFOs and the filter as drawings you drag (modviz.ts), and the mod slots as a matrix of sources by
 // targets over the slot list (modmatrix.ts). The open group's page of knobs is the FM-1's focus.
-import { ID_ENGINE, ID_SHAPE_NOW, ID_WAVEFORM, isModId, modIds, SP, wave, type Param } from "../protocol";
+import { chipWave, ID_ENGINE, ID_SHAPE_NOW, ID_WAVEFORM, isModId, modIds, SP, wave, WAVEFORMS, type Param } from "../protocol";
 import { h, s } from "./dom";
 import { GROUP_TITLE, type Editor } from "./editor";
 import { knob } from "./knob";
@@ -53,10 +53,14 @@ export function sound(ed: Editor): HTMLElement {
     const cap = h("div", { class: "cap" });
     const draw = () => {
       const w = ed.values.get(ID_WAVEFORM) ?? 0, sh = ed.values.get(ID_SHAPE_NOW) ?? 64;
-      const wv = wave(w, sh, 200);
+      // (CHIP, LOFI's: drawn from its own EDIT values, CHIP, WAVE and DUTY)
+      const wv = WAVEFORMS[w] === "CHIP" && ed.byId.has(SP.E0) && ed.byId.has(SP.E1)
+        ? chipWave(ed.values.get(SP.E1) ?? 0, ed.values.get(SP.E0) ?? 0, (ed.values.get(SP.E2) ?? 64) / 127, 200) : wave(w, sh, 200);
       svg.replaceChildren(s("line", { class: "axis", x1: 0, y1: 50, x2: 400, y2: 50 }));
       if (!wv.points) {
-        svg.append(s("text", { class: "none", x: 200, y: 56, "text-anchor": "middle" }, `${wv.name}: no fixed cycle`));
+        // (no single cycle: a flat line and a short word, the caption names the type)
+        svg.append(s("line", { class: "wv off", x1: 0, y1: 50, x2: 400, y2: 50 }));
+        cap.title = `${wv.name}: its wave changes as it plays, so there is no one cycle to draw`;
       } else {
         const line = () => wv.points!.map((y, i) => `${((i / 200) * 400).toFixed(1)},${(50 - y * 42).toFixed(1)}`).join(" ");
         const dtn = ed.values.get(SP.E1) ?? 0;
@@ -67,9 +71,10 @@ export function sound(ed: Editor): HTMLElement {
         svg.append(s("polyline", { class: "wv", points: line() }));
       }
       svg.setAttribute("aria-label", `oscillator: ${wv.name}, shape ${sh}`);
-      cap.replaceChildren(h("b", { "data-testid": "waveform" }, wv.name), `SHAPE ${sh}`);
+      cap.replaceChildren(h("b", { "data-testid": "waveform" }, wv.name), wv.points ? `SHAPE ${sh}` : "changes as it plays");
+      if (wv.points) cap.removeAttribute("title");
     };
-    drawings.push({ ids: [ID_WAVEFORM, ID_SHAPE_NOW, SP.E1], draw });
+    drawings.push({ ids: [ID_WAVEFORM, ID_SHAPE_NOW, SP.E0, SP.E1, SP.E2], draw });
     draw();
     return h("div", { class: "drawing" }, svg, cap);
   };
