@@ -436,13 +436,15 @@ export class Editor {
     if (!ids.length) return;
     this.emit("values", ids);
     // (read-only values, the FM-1's diagnostics such as FLASH WRITES, update but are not logged)
-    const named = ids.filter((id) => id !== ID_SHAPE_NOW && id !== ID_WAVEFORM && !this.byId.get(id)?.readonly).map((id) => {
-      const p = this.byId.get(id);
+    // (by name, in words: a value the editor has no description of, the FM-1's diagnostics among them, is not told)
+    const named = ids.filter((id) => { const p = this.byId.get(id); return p && !p.readonly && id !== ID_SHAPE_NOW && id !== ID_WAVEFORM && !/^[-\u2013\u2014]+$/.test(p.name.trim()); }).map((id) => {
+      const p = this.byId.get(id)!;
       const val = this.values.get(id)!;
-      return p ? `${p.name} ${p.type === "enum" ? p.labels[val - p.min] ?? val : val}` : `${id} ${val}`;
+      return `${p.name} ${p.type === "enum" ? p.labels[val - p.min] ?? val : val}${p.unit ? ` ${p.unit}` : ""}`;
     });
     if (Date.now() < this.quietUntil) return;
-    if (named.length) this.log(`on the FM-1: ${named.join(", ")}`);
+    const globals = named.length && ids.every((id) => id >= GLOBAL_ID);
+    if (named.length) this.log(`on the FM-1: ${globals ? "" : `CH ${this.channel + 1} `}${named.join(", ")}`);
     if (v.has(ID_ENGINE)) this.loadChannel(this.channel);
   }
 

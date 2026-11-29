@@ -79,6 +79,44 @@ export function sound(ed: Editor): HTMLElement {
     return h("div", { class: "drawing" }, svg, cap);
   };
 
+  /** a value the engine does not use: named "–" by the FM-1 */
+  const unused = (p: Param) => /^[-\u2013\u2014]+$/.test(p.name.trim());
+  /** an empty knob position: the FM-1's knob there does nothing on this page */
+  const blank = (k: number, current: boolean, what: string): HTMLElement =>
+    h("div", { class: "ctl blank", title: `${what}${current ? ` (K${k + 1})` : ""}` }, current ? h("span", { class: "k" }, `K${k + 1}`) : "",
+      h("span", { class: "ring", "aria-hidden": "true" }), h("span", { class: "lbl" }, what === "not used" ? "—" : what));
+  /** the group's values as the FM-1's knob pages: a row of eight (K1..K8, four on a phone: K1..K4, then SELECT and
+   *  K5..K8) a page, the page on the FM-1's knobs marked; then what no page holds; then the read-only values as text */
+  const bank = (ps: Param[]): HTMLElement[] => {
+    const pages = ed.pages(ed.group).filter((pg) => pg.length), out: HTMLElement[] = [];
+    const onPages = new Set(pages.flat());
+    pages.forEach((ids, pi) => {
+      const current = pi === ed.page;
+      const head = h("div", { class: "bankhead" },
+        h("span", { class: "t" }, pages.length > 1 ? `KNOBS · PAGE ${pi + 1} OF ${pages.length}` : "KNOBS"),
+        current && ed.canFollow ? h("span", { class: "on" }, ed.following ? "on the FM-1's knobs" : "the FM-1's page when it follows")
+          : ed.canFollow ? h("button", { class: "btn small", type: "button", "data-act": "to-fm1", onclick: () => ed.setPage(pi) }, "Put on the FM-1's knobs") : "");
+      const cells = ids.map((id, k) => {
+        const p = ed.byId.get(id);
+        if (!p) return blank(k, current, "not used");
+        if (p.id === ID_ENGINE) return blank(k, current, "ENGINE");
+        if (unused(p)) return blank(k, current, "not used");
+        // (K numbers on the page the FM-1's knobs have; the other pages' positions read from their order)
+        return control(p, current ? k : -1);
+      });
+      out.push(h("div", { class: `bank${current ? " current" : ""}`, "data-page": pi + 1 }, head, h("div", { class: "ctls k8" }, ...cells)));
+    });
+    const more = ps.filter((p) => !onPages.has(p.id) && !p.readonly && p.id !== ID_ENGINE && !unused(p));
+    if (more.length) out.push(h("div", { class: "bank" }, h("div", { class: "bankhead" }, h("span", { class: "t" }, "MORE")), h("div", { class: "ctls k8" }, ...more.map((p) => control(p, -1)))));
+    const ro = ps.filter((p) => p.readonly);
+    if (ro.length) out.push(h("dl", { class: "readouts" }, ...ro.flatMap((p) => {
+      const v = ed.values.get(p.id) ?? p.def, dd = h("dd", { "data-id": p.id }, text(p, v));
+      updaters.set(p.id, (nv) => { dd.textContent = text(p, nv); });
+      return [h("dt", {}, p.name), dd];
+    })));
+    return out;
+  };
+
   const empty = (): HTMLElement => onboarding(ed, "Shape the FM-1's sounds from here.",
     "Every knob of the selected channel shows here, live both ways, with envelopes, the LFO, the filter and the modulation as drawings you drag; the FM-1's own knobs follow the panel you open.");
 
@@ -119,7 +157,12 @@ export function sound(ed: Editor): HTMLElement {
     const kbar = knobsBar();
     const parts: HTMLElement[] = [gbar, kbar];
     const ps = ed.inGroup(ed.group);
-    if (ed.group === "osc") parts.push(oscDrawing());
+    if (ed.group === "osc") {
+      const eng = ed.byId.get(ID_ENGINE);
+      if (eng) parts.push(h("div", { class: "source" }, h("span", { class: "lbl" }, "ENGINE"), control(eng, -1),
+        h("span", { class: "hint" }, "the sound's engine: its values, ranges and names follow it")));
+      parts.push(oscDrawing());
+    }
     // the drawings you can drag (modviz.ts), beside the knobs
     const viz = (v: Viz) => { drawings.push({ ids: v.ids, draw: v.draw }); parts.push(v.el); };
     if (ed.group === "env") {
@@ -140,8 +183,7 @@ export function sound(ed: Editor): HTMLElement {
       const rest = ps.filter((p) => !isModId(p.id));
       if (rest.length) parts.push(h("div", { class: "ctls" }, ...rest.map((p) => control(p, focus.indexOf(p.id)))));
     } else {
-      const order = [...ps.filter((p) => p.id === ID_ENGINE), ...ps.filter((p) => p.id !== ID_ENGINE)];
-      parts.push(h("div", { class: "ctls" }, ...order.map((p) => control(p, focus.indexOf(p.id)))));
+      parts.push(...bank(ps));
     }
     root.replaceChildren(...parts);
     if (had && root.isConnected) {

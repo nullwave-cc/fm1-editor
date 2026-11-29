@@ -54,7 +54,8 @@ export function topbar(ed: Editor): HTMLElement {
   const usb = icon("usb"), bolt = icon("bolt");
   const pct = h("span", { class: "pct", "data-testid": "battery" }, "");
   const batt = h("span", { class: "batt mid", title: `Battery: ${NEEDS_STATE}`, "aria-label": "Battery: not known" }, cells, pct, usb, bolt);
-  const stat = h("div", { class: "stat" }, h("span", { class: "tp mid" }, play, rec), bpmBox, patBox, barBox, scBox, batt, dot);
+  const beat = h("i", { class: "beat", "aria-hidden": "true" });
+  const stat = h("div", { class: "stat" }, h("span", { class: "tp mid" }, play, rec, beat), bpmBox, patBox, barBox, scBox, batt, dot);
 
   const brand = h("a", { class: "brand", href: "https://nullwave.cc/fm1/", "aria-label": "nullwave editor", style: "border:0" },
     mark(), h("span", {}, "null", h("span", { class: "w" }, "wave"), h("span", { class: "sfx" }, "editor")));
@@ -88,18 +89,29 @@ export function topbar(ed: Editor): HTMLElement {
     bpm.hidden = live;
     if (!st) {
       for (const b of [bpm, pat, barV, sc]) put(b, "—");
-      play.dataset.on = rec.dataset.on = "";
+      if (play.dataset.on) play.replaceChildren(icon("play"));
+      play.dataset.on = rec.dataset.on = beat.dataset.on = "";
       cells.querySelectorAll("i").forEach((i) => i.classList.remove("on"));
       pct.textContent = "";
       usb.dataset.on = bolt.dataset.on = "";
       batt.setAttribute("aria-label", "Battery: not known");
       return;
     }
+    // (PLAY while playing stops, as the FM-1's PLAY does: a stop square then, a play triangle when stopped)
     const playing = (st.transport & TR.PLAYING) !== 0;
+    if (play.dataset.on !== (playing ? "1" : "")) play.replaceChildren(icon(playing ? "stop" : "play"));
     play.dataset.on = playing ? "1" : "";
     play.title = playing ? "Playing: stop" : "Stopped: play";
     attr(play, "aria-label", playing ? "Stop" : "Play");
     attr(play, "aria-pressed", String(playing));
+    // the beat: a dot that lights on each step while it plays (the state's own step, a push at most ten a second)
+    const stepKey = playing && st.bar !== null ? `${st.bar}:${st.step}` : "";
+    if (stepKey !== beat.dataset.step) {
+      beat.dataset.step = stepKey;
+      beat.classList.remove("tick");
+      if (stepKey) { void beat.offsetWidth; beat.classList.add("tick"); }
+    }
+    beat.dataset.on = playing ? "1" : "";
     rec.dataset.on = st.rec >= 3 ? "rec" : st.rec ? "armed" : "";
     rec.title = `REC ${REC_NAMES[st.rec] ?? st.rec}${st.transport & TR.SONG_REC ? ", SONG REC" : ""}`;
     attr(rec, "aria-label", rec.title);
