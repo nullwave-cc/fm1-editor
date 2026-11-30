@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 nullwave contributors
-// The Library's sound packs: the soundbank's FM-1 packs (its index.json, then each pack's sounds.json) and pack files
+// The Library's sound packs: the soundbank's FM-1 packs (its index.json, then each pack: pack.json and its .fm1sound files, or a sounds.json from before) and pack files
 // opened from this computer, shown by pack or by type across the packs, with a search. A sound plays on the selected channel or goes into the editor's presets; a pack, or the
 // sounds ticked in it, goes into the FM-1's user slots (each in its own slot) and, if asked, onto channels 1-6.
 import {
-  CATEGORIES, CHANNELS, channelChoices, matchSound, slotOfSound, overwritten, parsePackJson, planPack, planPacks, readUserSlots, soundsByCategory, TR, USER_SLOTS,
+  CATEGORIES, CHANNELS, channelChoices, matchSound, slotOfSound, overwritten, packFromStandard, packFromZip, packToZip, parseFm1PackJson,
+  parsePackJson, parseSound, parseSyx, planPack, planPacks, presetFromPatch, readUserSlots, soundFileName, soundsByCategory, soundToPreset, TR, USER_SLOTS,
   type ChannelChoice, type Pack, type PackPick, type PackPlan,
 } from "../protocol";
 import { confirmWrite, download, h, pickFiles } from "./dom";
@@ -13,7 +14,7 @@ import type { Editor } from "./editor";
 /** the soundbank's root (vite.config.ts: SOUNDBANK_URL; in development the dev server's /soundbank/) */
 export const SOUNDBANK_URL: string = __SOUNDBANK_URL__;
 
-interface IndexEntry { name: string; title?: string; kind?: string; used_by?: string[]; path: string; files?: string[] }
+interface IndexEntry { name: string; title?: string; kind?: string; used_by?: string[]; path: string; files?: string[]; layout?: string }
 interface Shown { pack: Pack; raw: string; from: string; picked: Set<number>; start: number; channels: boolean; startSet?: boolean }
 
 /** a pack without slots of its own: where it goes by default, the first run of empty user slots long enough (else its
@@ -29,23 +30,59 @@ const saveView = (v: View): void => { try { localStorage.setItem(VIEW_KEY, v); }
 const CAT_TITLE: Record<string, string> = { fx: "FX" };
 const catTitle = (c: string): string => CAT_TITLE[c] ?? c[0].toUpperCase() + c.slice(1);
 
-/** the soundbank's FM-1 packs: index.json, then each pack's sounds.json -> the packs, and what could not be read */
+/** the soundbank's FM-1 packs: index.json, then each pack: its pack.json and sounds/*.fm1sound.json (the FM-1 sounds
+ *  standard), or a pack from before it, its sounds.json -> the packs, and what could not be read */
 export async function readSoundbank(base = SOUNDBANK_URL, get: typeof fetch = fetch): Promise<{ packs: Array<{ pack: Pack; raw: string }>; skipped: string[] }> {
   const r = await get(`${base}index.json`, { cache: "no-cache" });
   if (!r.ok) throw new Error(`index.json: ${r.status}`);
   const idx = (await r.json()) as { format?: string; packs?: IndexEntry[] };
   if (idx.format !== "nullwave-soundbank-index" || !Array.isArray(idx.packs)) throw new Error("index.json: not a soundbank index");
-  const wanted = idx.packs.filter((p) => p.used_by?.includes("fm1") && (!p.files || p.files.includes("sounds.json")));
+  const std = (e: IndexEntry) => e.layout === "fm1pack";   // (the FM-1 sounds standard: pack.json and its sounds)
+  const wanted = idx.packs.filter((p) => p.used_by?.includes("fm1") && (!p.files || std(p) || p.files.includes("sounds.json")));
   const packs: Array<{ pack: Pack; raw: string }> = [], skipped: string[] = [];
+  const text = async (path: string) => {
+    const a = await get(`${base}${path}`, { cache: "no-cache" });
+    if (!a.ok) throw new Error(`${path.split("/").pop()}: ${a.status}`);
+    return a.text();
+  };
   await Promise.all(wanted.map(async (e, i) => {
     try {
-      const a = await get(`${base}${e.path}sounds.json`, { cache: "no-cache" });
-      if (!a.ok) throw new Error(String(a.status));
-      const raw = await a.text();
-      packs[i] = { pack: parsePackJson(raw), raw };
+      if (std(e)) {
+        const raw = await text(`${e.path}pack.json`), pj = parseFm1PackJson(raw);
+        const sounds = await Promise.all(pj.sounds.map(async (rel) => parseSound(await text(`${e.path}${rel}`))));
+        const lic = typeof pj.licence === "string" ? await text(`${e.path}${pj.licence}`).catch(() => undefined) : undefined;
+        packs[i] = { pack: packFromStandard(pj, sounds, e.name.replace(/^fm1-/, ""), lic), raw };
+      } else {
+        const raw = await text(`${e.path}sounds.json`);
+        packs[i] = { pack: parsePackJson(raw), raw };
+      }
     } catch (err) { skipped.push(`${e.title ?? e.name} (${(err as Error).message})`); }
   }));
   return { packs: packs.filter(Boolean), skipped };
+}
+
+/** a file picked in the Library -> the packs in it: a .fm1pack (or a zip of a pack folder), a nullwave-pack JSON, an
+ *  .fm1sound.json (a pack of one), a DX7 .syx (its voices, a bank's 32: a pack without slots) */
+export async function packsFromFile(name: string, data: Uint8Array): Promise<Pack[]> {
+  const base = name.replace(/\.(fm1pack|zip|json|syx)$/i, "").replace(/\.fm1sound$/i, "");
+  const slug = base.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "file";
+  if (data[0] === 0x50 && data[1] === 0x4b) return [await packFromZip(data, slug)];
+  if (data[0] === 0xf0) {
+    const voices = parseSyx(data).flatMap((m) => m.patches);
+    return [parsePackJson(JSON.stringify({ format: "nullwave-pack", version: 1, name: slug, title: base, description: `DX7 voices from ${name}.`,
+      device: "fm1", first_slot: 1, sounds: voices.map((p) => ({ ...presetFromPatch(p), category: "other" })) }))];
+  }
+  const text = new TextDecoder().decode(data);
+  let o: Record<string, unknown>;
+  try { o = JSON.parse(text) as Record<string, unknown>; } catch { throw new Error("not a pack: no zip, JSON or DX7 SysEx"); }
+  if (typeof o.fm1sound === "number") {
+    const s = parseSound(text), { json } = soundToPreset(s);
+    const p = parsePackJson(JSON.stringify({ format: "nullwave-pack", version: 1, name: slug, title: s.title, description: "", device: "fm1", first_slot: 1, sounds: [json] }));
+    p.std = { pack: { fm1pack: 1, title: s.title, license: s.license ?? "own", sounds: [`sounds/${soundFileName(s.title)}`] }, sounds: [s] };
+    return [p];
+  }
+  if (typeof o.fm1pack === "number") throw new Error("a pack.json alone: open the .fm1pack (or a zip of its folder) instead");
+  return [parsePackJson(text)];
 }
 
 const slotList = (slots: number[]): string => {
@@ -90,12 +127,25 @@ export function packs(ed: Editor): HTMLElement {
   };
 
   const openFile = async () => {
-    const files = await pickFiles(".json,application/json", true);
+    const files = await pickFiles(".fm1pack,.zip,.json,.syx,application/zip,application/json", true);
     for (const f of files) {
-      try { const raw = await f.text(); const p = parsePackJson(raw); add(p, raw, "file"); ed.log(`opened the pack ${p.title} (${p.sounds.length} sounds)`); }
-      catch (e) { ed.log(`${f.name}: ${(e as Error).message}`, true); }
+      try {
+        for (const p of await packsFromFile(f.name, new Uint8Array(await f.arrayBuffer()))) {
+          add(p, "", "file");
+          ed.log(`opened ${p.title} (${p.sounds.length} sound${p.sounds.length > 1 ? "s" : ""})`);
+        }
+      } catch (e) { ed.log(`${f.name}: ${(e as Error).message}`, true); }
     }
     render();
+  };
+
+  /** a pack as a .fm1pack (the FM-1 sounds standard): the soundbank's keep their licence and slots */
+  const exportPack = (s: Shown) => {
+    const p = s.pack;
+    try {
+      download(`${p.name || "pack"}.fm1pack`, packToZip(p, s.from === "soundbank" ? {} : { license: p.std?.pack.license ?? "own" }), "application/zip");
+      ed.log(`exported ${p.title} as ${p.name || "pack"}.fm1pack`);
+    } catch (e) { ed.fail("exporting the pack", e); }
   };
 
   const audition = async (s: Shown, i: number) => {
@@ -218,7 +268,7 @@ export function packs(ed: Editor): HTMLElement {
       h("div", { class: "row packctl" },
         h("button", { class: "btn small solid", type: "button", "data-act": "send-pack", disabled: !can || !ed.views || !picked, onclick: () => send(s) },
           all ? "Send pack to the FM-1" : `Send selected (${picked})`),
-        h("button", { class: "btn small", type: "button", "data-act": "export-pack", onclick: () => { download(`${p.name || "pack"}-sounds.json`, s.raw, "application/json"); ed.log(`exported ${p.title}`); } }, "Export pack"),
+        h("button", { class: "btn small", type: "button", "data-act": "export-pack", onclick: () => exportPack(s) }, "Export .fm1pack"),
         w ? h("span", { class: "hint" }, w) : ""));
   };
 
@@ -258,7 +308,7 @@ export function packs(ed: Editor): HTMLElement {
       h("h3", {}, "Sound packs"),
       h("p", {}, "Sounds from the nullwave soundbank, ten to a pack. Play one on the selected channel or add it to your presets; send a whole pack, or the sounds you tick, to the FM-1's user slots. The FM-1 has to be stopped for that."),
       h("div", { class: "row", style: "margin-top:12px" },
-        h("button", { class: "btn small", type: "button", "data-act": "open-pack", onclick: openFile }, "Open a pack file"),
+        h("button", { class: "btn small", type: "button", "data-act": "open-pack", onclick: openFile }, "Open a pack or sound file"),
         state === "done" && note ? h("button", { class: "btn small", type: "button", onclick: load }, "Read the soundbank again") : ""),
     ];
     if (state === "loading") kids.push(h("p", { class: "hint" }, "Reading the soundbank…"));

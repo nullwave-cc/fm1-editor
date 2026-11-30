@@ -18,3 +18,7 @@ export * from "./backup";
 export * from "./client";
 export * from "./pack";
 export * from "./songfile";
+export * from "./dx7";
+export * from "./fm1params";
+export * from "./fm1sound";
+export * from "./fm1pack";

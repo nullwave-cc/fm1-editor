@@ -106,7 +106,7 @@ test("the editor drives the emulated FM-1", async ({ context }) => {
   await ed.getByRole("tab", { name: "Library" }).click();
   await expect(ed.locator('tr[data-file="preset"]')).toBeVisible();
   const chooser = ed.waitForEvent("filechooser");
-  await ed.getByRole("button", { name: "Import JSON" }).click();
+  await ed.getByRole("button", { name: "Import", exact: true }).click();
   await (await chooser).setFiles(PRESET);
   const row = ed.locator('tr[data-preset="Wide pad"]');
   await expect(row).toBeVisible();
@@ -182,7 +182,7 @@ test("restore sends only what changed; a preset kept in a user slot asks first",
   await logged(ed, /restore: nothing to send/);
 
   const pick = ed.waitForEvent("filechooser");
-  await ed.getByRole("button", { name: "Import JSON" }).click();
+  await ed.getByRole("button", { name: "Import", exact: true }).click();
   await (await pick).setFiles(PRESET);
   await ed.locator("#store-slot").check();
   await ed.locator("#slot").selectOption("31");

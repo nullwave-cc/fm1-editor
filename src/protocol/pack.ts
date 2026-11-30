@@ -11,6 +11,8 @@
 // the FM-1's user slots go by type across the packs (USER 1-3 the basses, 4-6 the motion sounds, ...). Without
 // them, the sounds follow one another from first_slot (or the start asked for).
 import type { Fm1 } from "./client";
+import type { Fm1PackJson } from "./fm1pack";
+import type { Fm1Sound } from "./fm1sound";
 import { CHANNELS } from "./follow";
 import { deviceName, parsePresetJson, USER_SLOTS, type DevicePreset, type PresetJson } from "./preset";
 import { KIND, TR, type UserSlot } from "./views";
@@ -45,6 +47,9 @@ export interface Pack {
   slots: number[] | null;                // each sound's own user slot, 0..31 (null: one after another from firstSlot)
   channels: PackChannel[];               // channel 1..6
   sounds: PresetJson[];
+  /** read from the FM-1 sounds standard (fm1pack.ts): its pack.json, its sounds as they were and its licence, so it
+   *  is written back as it came */
+  std?: { pack: Fm1PackJson; sounds: Fm1Sound[]; licence?: string };
 }
 
 export class PackError extends Error {}

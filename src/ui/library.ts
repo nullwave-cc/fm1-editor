@@ -4,7 +4,8 @@
 // back from one (only what changed), and the editor's preset library (JSON: import, export, send to the FM-1, keep
 // in a user slot), and the sound packs (packs.ts). Everything that writes the FM-1's flash asks once first.
 import {
-  ENGINES, KIND, F_DELETE, F_READ, F_WRITE, KINDS, makeBackup, NEVER_WRITE, parsePresetJson, planRestore, presetPath, readable, USER_SLOTS,
+  ENGINES, KIND, F_DELETE, F_READ, F_WRITE, KINDS, makeBackup, NEVER_WRITE, parsePresetJson, parseSound, parseSyx, planRestore, presetFromPatch,
+  presetPath, presetToSound, readable, soundFileName, soundText, soundToPreset, titleOf, USER_SLOTS,
   type FileInfo, type PresetJson,
 } from "../protocol";
 import { confirmWrite, download, h, pickFiles, size } from "./dom";
@@ -109,11 +110,39 @@ export function library(ed: Editor): HTMLElement {
     download(presetPath(j).split("/").pop()!, JSON.stringify(j, null, 2) + "\n", "application/json");
     ed.log(`exported ${presetPath(j)}`);
   };
+  /** a sound as an .fm1sound.json (the FM-1 sounds standard: nullwave's block exact, a DX7 voice for FM6, the rest
+   *  in real units as far as it maps) */
+  const exportSound = (j: PresetJson) => {
+    const name = soundFileName(titleOf(j.name) || "untitled");
+    download(name, soundText(presetToSound(j)), "application/json");
+    ed.log(`exported ${name}`);
+  };
+  const exportChannel = () => busy("reading the sound", async () => {
+    const j = await ed.fm1!.readPresetJson();
+    exportSound(j);
+  });
+  /** presets, .fm1sound.json files and DX7 .syx (a voice, or a bank's 32 voices) into the library */
   const importJson = async () => {
-    const files = await pickFiles(".json,application/json", true);
+    const files = await pickFiles(".json,.syx,application/json", true);
     for (const f of files) {
-      try { const j = parsePresetJson(await f.text()); ed.addToLibrary(j); ed.log(`imported ${j.name || f.name} (${j.engine})`); }
-      catch (e) { ed.log(`${f.name}: ${(e as Error).message}`, true); }
+      try {
+        const data = new Uint8Array(await f.arrayBuffer());
+        if (data[0] === 0xf0) {
+          const voices = parseSyx(data).flatMap((m) => m.patches);
+          for (const p of voices) ed.addToLibrary(presetFromPatch(p));
+          ed.log(`imported ${voices.length} DX7 voice${voices.length > 1 ? "s" : ""} from ${f.name} (FM6)`);
+          continue;
+        }
+        const text = new TextDecoder().decode(data);
+        const o = JSON.parse(text) as Record<string, unknown>;
+        if (typeof o.fm1sound === "number") {
+          const { json, layer } = soundToPreset(parseSound(text));
+          ed.addToLibrary(json);
+          ed.log(`imported ${json.name || f.name} (${json.engine}, from its ${layer === "native" ? "nullwave" : layer} layer)`);
+          continue;
+        }
+        const j = parsePresetJson(text); ed.addToLibrary(j); ed.log(`imported ${j.name || f.name} (${j.engine})`);
+      } catch (e) { ed.log(`${f.name}: ${(e as Error).message}`, true); }
     }
   };
 
@@ -154,7 +183,7 @@ export function library(ed: Editor): HTMLElement {
     if (ed.fm1 && ed.views) drawPresets();
     if (!ed.fm1 && !ed.library.length) {
       root.replaceChildren(onboarding(ed, "Sounds for your FM-1.", "Its own sounds, the nullwave sound packs and your presets, ready to play on a channel or keep in a user slot; its files backed up and put back."),
-        h("h3", {}, "Presets in this browser"), h("p", {}, "None yet."), h("div", { class: "row" }, h("button", { class: "btn small", type: "button", onclick: importJson }, "Import JSON")), factoryList, packList);
+        h("h3", {}, "Presets in this browser"), h("p", {}, "None yet."), h("div", { class: "row" }, h("button", { class: "btn small", type: "button", "data-act": "import", onclick: importJson }, "Import")), factoryList, packList);
       return;
     }
     const parts: HTMLElement[] = [h("h2", {}, "Library")];
@@ -174,10 +203,11 @@ export function library(ed: Editor): HTMLElement {
     }
     if (ed.fm1 && ed.views) parts.push(fm1Presets);
     parts.push(h("h3", {}, "Presets in this browser"),
-      h("p", {}, "Sounds as JSON (the fm1 repo's presets/ format). Send one to play it on the selected channel; tick the box to keep it in a user slot too."),
+      h("p", {}, "Sounds kept here: import presets (JSON), .fm1sound.json files (the FM-1 sounds standard) and DX7 .syx voices or banks; export a sound as .fm1sound. Send one to play it on the selected channel; tick the box to keep it in a user slot too."),
       h("div", { class: "row", style: "margin-top:12px" },
         h("button", { class: "btn small", type: "button", "data-act": "keep", disabled: !ed.fm1 || !ed.canSound, onclick: () => busy("reading the sound", async () => { await ed.keepSound(); }) }, `Keep channel ${ed.channel + 1}'s sound`),
-        h("button", { class: "btn small", type: "button", onclick: importJson }, "Import JSON"),
+        h("button", { class: "btn small", type: "button", "data-act": "export-channel", disabled: !ed.fm1 || !ed.canSound, onclick: exportChannel }, `Export channel ${ed.channel + 1} (.fm1sound)`),
+        h("button", { class: "btn small", type: "button", "data-act": "import", onclick: importJson }, "Import"),
         h("label", { class: "opt", for: "store-slot" }, store, "Also keep it in"), slot));
     if (ed.library.length)
       parts.push(h("table", { class: "tbl", style: "margin-top:12px" }, h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", { class: "kindcol" }, "Engine"), h("th", { class: "size" }, "Tags"), h("th", {}, ""))),
@@ -185,7 +215,8 @@ export function library(ed: Editor): HTMLElement {
           h("td", { class: "name" }, p.json.name || "untitled"), h("td", { class: "m kindcol" }, p.json.engine), h("td", { class: "m size" }, (p.json.tags ?? []).join(" ")),
           h("td", { class: "acts" }, h("div", { class: "row" },
             h("button", { class: "btn small", type: "button", "data-act": "send", disabled: !ed.fm1 || !ed.canSound, onclick: () => sendLib(p.json) }, "Send to FM-1"),
-            h("button", { class: "btn small", type: "button", onclick: () => exportJson(p.json) }, "Export"),
+            h("button", { class: "btn small", type: "button", "data-act": "export-sound", onclick: () => exportSound(p.json) }, "Export .fm1sound"),
+            h("button", { class: "btn small", type: "button", "data-act": "export-json", onclick: () => exportJson(p.json) }, "JSON"),
             h("button", { class: "btn small warn", type: "button", onclick: () => ed.removeFromLibrary(p.id) }, "Remove"))))))));
     else parts.push(h("p", { style: "margin-top:12px" }, "None yet."));
     parts.push(factoryList, packList);

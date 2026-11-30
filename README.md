@@ -25,14 +25,19 @@ firmware's browser emulator open in another tab of the same site, and:
 - loads a whole song from a file (`nullwave-song`: tempo, sounds, patterns, scenes, sections) in one go;
 - loads the FM-1's factory sounds and user slots on a channel, also while it plays;
 - lists the FM-1's files by kind: download, upload, delete, back up all into one zip, restore only what changed;
-- keeps presets as JSON (the fm1 repo's `presets/` format): import, export, play on a channel, keep in a user slot;
+- keeps presets: imports them as JSON (the fm1 repo's `presets/` format), as `.fm1sound.json` files (the
+  [FM-1 sounds standard](https://github.com/nullwave-cc/fm1-sounds-standard)) and as DX7 `.syx` voices and banks (FM6
+  sounds); exports a preset, or the selected channel's sound, as `.fm1sound.json` (exact for nullwave, with a DX7 voice
+  for FM6 and a description in real units for other firmwares); plays one on a channel, keeps one in a user slot;
 - lists the FM-1's own factory sounds, every engine's, by engine or by type with a search (shown without an FM-1
   too): play one on any channel, load ticked ones on channels 1–6, or put a new song's default sounds back;
-- lists the soundbank's FM-1 sound packs (or a pack file opened from the computer): play any sound on a channel, add
+- lists the soundbank's FM-1 sound packs, in the FM-1 sounds standard (or a file opened from the computer: a `.fm1pack`,
+  a pack's JSON from before the standard, a `.fm1sound.json`, a DX7 `.syx`): play any sound on a channel, add
   it to your presets, or send the whole pack, or only the sounds ticked, into the FM-1's user slots, each in its own
   slot, and if asked load them on channels 1–6. It reads the user slots first and says which ones it replaces.
   The sounds show by pack or by type across every pack (bass, motion, lead, keys, pad, drums, texture, drone, hit,
-  fx), with a search; a sound goes to its own user slot (the soundbank's packs share the slots by type).
+  fx), with a search; a sound goes to its own user slot (the soundbank's packs share the slots by type). A pack
+  exports as a `.fm1pack`.
 
 It never sends a firmware update; the installer does that. Anything that writes the FM-1's flash asks first.
 
@@ -65,7 +70,7 @@ npm run build      # dist/, for /fm1/editor/ (BASE=/other/ to change)
 
 `EDITOR_VERSION` and `FM1_VERSION` stamp the editor's version (else package.json's) and the firmware it goes with
 into the build (Settings, About). `SOUNDBANK_URL` is where a build reads the sound packs (the soundbank's root, ending
-in `/`; by default its 1.3.0 release on raw.githubusercontent.com, which allows any origin). `FM1_EMU` names the emulator the dev server and the end-to-end tests use, `NW_PORT` the dev server's port
+in `/`; by default its 1.4.0 release on raw.githubusercontent.com, which allows any origin). `FM1_EMU` names the emulator the dev server and the end-to-end tests use, `NW_PORT` the dev server's port
 (default 5178).
 
 The editor is served at https://nullwave.cc/fm1/editor/, beside the emulator at /fm1/emulator/ and the installer at

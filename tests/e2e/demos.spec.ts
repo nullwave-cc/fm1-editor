@@ -16,7 +16,10 @@ for (const pack of ["ochre", "gunmetal", "parallax", "rainlight"]) {
     test.setTimeout(150_000);
     const file = fileURLToPath(new URL(`./fixtures/${pack}-demo.song.json`, import.meta.url));
     const song = JSON.parse(readFileSync(file, "utf8"));
-    const sounds = JSON.parse(readFileSync(`${BANK}/packs/fm1-${pack}/sounds.json`, "utf8")).sounds as Array<{ name: string; engine: string }>;
+    // (the pack in the FM-1 sounds standard: each sound's name and engine in its native.nullwave block)
+    const dir = `${BANK}/packs/fm1-${pack}`;
+    const sounds = (JSON.parse(readFileSync(`${dir}/pack.json`, "utf8")).sounds as string[])
+      .map((f) => JSON.parse(readFileSync(`${dir}/${f}`, "utf8")).native.nullwave as { name: string; engine: string });
     const want = song.channels.map((c: { sound: { name: string } }) => sounds.find((s) => s.name === c.sound.name)!.engine);
     const emu = await context.newPage();
     await emu.goto("/fm1/emulator/");
