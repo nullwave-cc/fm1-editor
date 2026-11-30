@@ -42,7 +42,8 @@ describe("device preset", () => {
   it("refuses what is not a preset", () => {
     expect(() => decodePreset(fromHex("58 58 58 58 01 00 01 00 00 " + "00 ".repeat(18)))).toThrow(PresetError);
     expect(() => decodePreset(Uint8Array.from([1, 2, 3]))).toThrow(PresetError);
-    expect(() => encodePreset({ version: 1, engine: 0, flags: 1, slot: 32, name: "", values: [], fm6: null })).toThrow(PresetError);
+    expect(() => encodePreset({ version: 1, engine: 0, flags: 1, slot: 64, name: "", values: [], fm6: null })).toThrow(PresetError);
+    expect(() => encodePreset({ version: 1, engine: 0, flags: 3, slot: 63, name: "", values: [], fm6: null })).not.toThrow();   // (USER 64 on fm1 1.0)
   });
   it("names as the FM-1 shows them", () => {
     expect(deviceName("Wide pad 2")).toBe("WIDE PAD 2");

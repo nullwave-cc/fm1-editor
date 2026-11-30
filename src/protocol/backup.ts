@@ -14,6 +14,11 @@ export const MANIFEST = "fm1-companion.json";
 /** files the editor never writes, whatever a backup holds: a write erases the FM-1 (docs/EDITOR-PROTOCOL.md) */
 export const NEVER_WRITE = new Set(["factory-reset"]);
 
+/** the user presets file: 32 slots (8 KiB) on fm1 0.1.x, read only; 64 (20 KiB: five sectors, the last three holding
+ *  15 slots each, their last 256 bytes erased) on fm1 1.0, read and written whole while stopped */
+export const USER_PRESETS = "user-presets", USER_PRESETS_OLD = 8192, USER_PRESETS_64 = 20480;
+const padded = (d: Uint8Array, n: number): Uint8Array => { const b = new Uint8Array(n).fill(0xff); b.set(d); return b; };
+
 export interface Manifest {
   format: "fm1-companion";
   identity: string;
@@ -60,12 +65,20 @@ export async function planRestore(bytes: Uint8Array, files: FileInfo[], onlyChan
     if (!file) { plan.skip.push({ name, why: "this firmware has no such file" }); continue; }
     if (NEVER_WRITE.has(name)) { plan.skip.push({ name, why: "never written by the editor" }); continue; }
     if (!writable(file)) { plan.skip.push({ name, why: "read only" }); continue; }
-    if (e.data.length > file.room) { plan.skip.push({ name, why: "bigger than the room the FM-1 has for it" }); continue; }
-    if (onlyChanged && file.size === e.data.length) {
-      const s = await sums(file.index);
-      if (s.crc === crc) { plan.skip.push({ name, why: "the same" }); continue; }
+    let data = e.data;
+    if (name === USER_PRESETS) {
+      // the user presets, read and written whole: 0.1.x's 32 slots (8 KiB) go into fm1 1.0's 64 (20 KiB) as the first
+      // two of its five sectors, the same layout; slots 33..64 left empty. Another size: refused by the FM-1, so skipped
+      if (data.length === USER_PRESETS_OLD && file.room === USER_PRESETS_64) data = padded(data, USER_PRESETS_64);
+      else if (data.length !== file.room) { plan.skip.push({ name, why: `user presets for ${data.length === USER_PRESETS_64 ? 64 : "another number of"} slots: this FM-1 keeps ${file.room === USER_PRESETS_OLD ? 32 : "another number of"} (copy the sounds over with the sound packs instead)` }); continue; }
     }
-    plan.send.push({ name, data: e.data, crc, file });
+    if (data.length > file.room) { plan.skip.push({ name, why: "bigger than the room the FM-1 has for it" }); continue; }
+    const sent = data === e.data ? crc : crc32(data);
+    if (onlyChanged && file.size === data.length) {
+      const s = await sums(file.index);
+      if (s.crc === sent) { plan.skip.push({ name, why: "the same" }); continue; }
+    }
+    plan.send.push({ name, data, crc: sent, file });
   }
   return plan;
 }

@@ -4,7 +4,7 @@
 // the follow (FOCUS, NAV, HELLO-FOCUS), and the preset library. The views (topbar.ts, channels.ts, sound.ts, ...)
 // draw from it and call it; it never touches the DOM.
 import {
-  CHANNELS, CHF, ENGINES, MOD_LEVEL_MATRIX, STATE_MUTE_SOLO, toggleBit, MOD_SLOTS, slotIds, FileError, sendPack, type PackPlan, Fm1, focusTitle, GROUPS, HELLO_REASON, ID_ENGINE, ID_SHAPE_NOW, ID_WAVEFORM, LinkError, NAV,
+  CHANNELS, CHF, ENGINES, MOD_LEVEL_MATRIX, USER_SLOTS, STATE_MUTE_SOLO, toggleBit, MOD_SLOTS, slotIds, FileError, sendPack, type PackPlan, Fm1, focusTitle, GROUPS, HELLO_REASON, ID_ENGINE, ID_SHAPE_NOW, ID_WAVEFORM, LinkError, NAV,
   type Capability, type FactoryPreset, type FileInfo, type HelloFocus, type Nav, type Param, type PresetJson, type State, ViewError, ParamError, type Views,
 } from "../protocol";
 import { accesses, find, wireOf, type Accesses } from "../transport/connect";
@@ -90,6 +90,8 @@ export class Editor {
   get canSound(): boolean { return this.level === "full" || this.level === "sound"; }
   /** editor_mod: the modulation's level (1: four slots and one LFO; 2 on: LFO 2, eight slots with VIA, the curves) */
   get modLevel(): number { return this.fm1?.support?.mod ?? 1; }
+  /** the connected FM-1's user preset slots (its user_slots tag: 64 from fm1 1.0), 32 without one or not connected */
+  get userSlots(): number { return this.fm1?.support?.userSlots ?? USER_SLOTS; }
   /** this FM-1 has the eight slots, VIA, LFO 2 and the curves (editor_mod 2 on, and the ids are in its list) */
   get modMatrix(): boolean { return this.modLevel >= MOD_LEVEL_MATRIX && this.byId.has(slotIds(MOD_SLOTS - 1)[3]); }
 

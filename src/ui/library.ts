@@ -5,7 +5,7 @@
 // in a user slot), and the sound packs (packs.ts). Everything that writes the FM-1's flash asks once first.
 import {
   ENGINES, KIND, F_DELETE, F_READ, F_WRITE, KINDS, makeBackup, NEVER_WRITE, parsePresetJson, parseSound, parseSyx, planRestore, presetFromPatch,
-  presetPath, presetToSound, readable, soundFileName, soundText, soundToPreset, titleOf, USER_SLOTS,
+  presetPath, presetToSound, readable, soundFileName, soundText, soundToPreset, titleOf,
   type FileInfo, type PresetJson,
 } from "../protocol";
 import { confirmWrite, download, h, pickFiles, size } from "./dom";
@@ -22,7 +22,15 @@ export function library(ed: Editor): HTMLElement {
   let working = false;
   const only = h("input", { type: "checkbox", checked: true, id: "only-changed" });
   const store = h("input", { type: "checkbox", id: "store-slot" });
-  const slot = h("select", { "aria-label": "User slot", id: "slot" }, ...Array.from({ length: USER_SLOTS }, (_, i) => h("option", { value: i }, `USER ${i + 1}`)));
+  const slot = h("select", { "aria-label": "User slot", id: "slot" });
+  /** the user slots this FM-1 has (32, or 64 on fm1 1.0), the one picked kept when it still is one */
+  const slotOptions = () => {
+    const was = slot.value, n = ed.userSlots;
+    if (slot.options.length === n) return;
+    slot.replaceChildren(...Array.from({ length: n }, (_, i) => h("option", { value: i }, `USER ${i + 1}`)));
+    if (Number(was) < n) slot.value = was;
+  };
+  slotOptions();
 
   const busy = async (what: string, fn: (p: (d: number, t: number) => void) => Promise<void>) => {
     if (working) return;
@@ -154,7 +162,8 @@ export function library(ed: Editor): HTMLElement {
   const drawPresets = async (force = false) => {
     if (!ed.fm1 || !ed.views) return;
     const eng = presEngine ?? ed.fm?.channels[ed.channel].engine ?? 0;
-    const key = `${eng}:${userFirst}:${ed.channel}`;
+    if (userFirst >= ed.userSlots) userFirst = 0;
+    const key = `${eng}:${userFirst}:${ed.channel}:${ed.userSlots}`;
     if (!force && key === presFor) return;
     presFor = key;
     try {
@@ -171,7 +180,7 @@ export function library(ed: Editor): HTMLElement {
           h("td", { class: "name" }, p.name), h("td", { class: "m kindcol" }, ENGINES[eng]), h("td", { class: "num size" }, `#${p.index + 1}`),
           h("td", { class: "acts" }, h("div", { class: "row" }, load(KIND.FACTORY, eng, p.index))))))),
         h("h3", {}, "On the FM-1: user slots"),
-        h("div", { class: "groups" }, ...[0, 16].map((f) => h("button", { type: "button", "aria-selected": String(f === userFirst), onclick: () => { userFirst = f; drawPresets(); } }, `USER ${f + 1}–${f + 16}`))),
+        h("div", { class: "groups" }, ...Array.from({ length: Math.ceil(ed.userSlots / 16) }, (_, k) => k * 16).map((f) => h("button", { type: "button", "aria-selected": String(f === userFirst), onclick: () => { userFirst = f; drawPresets(); } }, `USER ${f + 1}–${f + 16}`))),
         h("table", { class: "tbl" }, h("tbody", {}, ...user.map((u) => h("tr", { "data-user": u.slot },
           h("td", { class: "name" }, `USER ${u.slot + 1}${u.used ? ` · ${u.name}` : ""}`), h("td", { class: "m kindcol" }, u.used && u.engine !== null ? ENGINES[u.engine] ?? "" : ""),
           h("td", { class: "num size" }, u.used ? "" : "empty"),
@@ -180,6 +189,7 @@ export function library(ed: Editor): HTMLElement {
   };
 
   const render = () => {
+    slotOptions();
     if (ed.fm1 && ed.views) drawPresets();
     if (!ed.fm1 && !ed.library.length) {
       root.replaceChildren(onboarding(ed, "Sounds for your FM-1.", "Its own sounds, the nullwave sound packs and your presets, ready to play on a channel or keep in a user slot; its files backed up and put back."),

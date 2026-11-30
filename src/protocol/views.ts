@@ -223,7 +223,7 @@ export const KIND = { FACTORY: 0, USER: 1 } as const;
 
 export const encodeFactory = (engine: number): number[] => [VIEWS_VERSION, 0, ...u8(engine)];
 export function encodeUser(first: number, count = USER_PAGE): number[] {
-  if (first < 0 || first > 31 || count < 1 || count > USER_PAGE) throw new RangeError("user slots: first 0..31, 16 at most");
+  if (first < 0 || first > 63 || count < 1 || count > USER_PAGE) throw new RangeError("user slots: first 0..63, 16 at most");   // (0..31 before fm1 1.0: the FM-1 says out of range)
   return [VIEWS_VERSION, 1, first, count];
 }
 export const encodeLoad = (channel: number, kind: number, engine: number, index: number): number[] =>

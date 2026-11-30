@@ -132,6 +132,7 @@ test("two whole packs at once: every slot written, one sound a channel, chosen i
   const ed = await open(context);
   await expect(ed.locator('.pack[data-pack="parallax"] tr[data-sound]')).toHaveCount(10);
   await ed.locator('.pack[data-pack="parallax"]').getByRole("button", { name: "None", exact: true }).click();
+  await ed.locator('.pack[data-pack="rainlight"]').getByRole("button", { name: "None", exact: true }).click();   // (its own slots too, since 1.5.0)
   await ed.locator('[data-view="type"]').click();
   const list = ed.getByTestId("by-type");
   await expect(list.locator('[data-act="send-types"]')).toHaveText("Send selected (20)");
@@ -160,4 +161,56 @@ test("two whole packs at once: every slot written, one sound a channel, chosen i
   const after = await channels(ed);
   expect(ENGINES[after[0].engine]).toBe("FM6");
   expect(after[1]).toEqual(before[1]);
+});
+
+const userSlots = (ed: Page) => ed.evaluate(() => (window as unknown as { nwEditor: { userSlots: number } }).nwEditor.userSlots);
+
+test("all four packs picked by type: 40 sounds for 32 user slots, said plainly, the extra ones unticked in one click", async ({ context }) => {
+  const ed = await open(context);
+  test.skip(await userSlots(ed) !== 32, "an FM-1 with 32 user slots (fm1 0.1.x: FM1_EMU at a 0.1.x emulator)");
+  await expect(ed.locator('.pack[data-pack="rainlight"] tr[data-sound]')).toHaveCount(10);
+  await ed.locator('[data-view="type"]').click();
+  const list = ed.getByTestId("by-type");
+  await list.getByRole("button", { name: "All", exact: true }).click();
+  const over = list.getByTestId("too-many");
+  await expect(over).toContainText("40 sounds picked; the FM-1 has 32 user slots, so 32 fit. Left out:");
+  await expect(over).toContainText("(Rainlight)");
+  await expect(list.locator('[data-act="send-types"]')).toBeDisabled();
+  await over.getByRole("button", { name: "Untick the 8 that don't fit" }).click();
+  await expect(list.getByTestId("too-many")).toHaveCount(0);
+  await expect(list.locator('[data-act="send-types"]')).toHaveText("Send selected (32)");
+  await expect(list.locator('[data-act="send-types"]')).toBeEnabled();
+  await list.locator('[data-act="send-types"]').click();
+  const dialog = ed.getByRole("dialog");
+  await expect(dialog).toContainText("go into USER 1–32");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+});
+
+test("all four packs on an FM-1 with 64 user slots (fm1 1.0): all 40 sounds go in, each to its slot", async ({ context }) => {
+  test.setTimeout(240_000);
+  const ed = await open(context);
+  test.skip(await userSlots(ed) !== 64, "an FM-1 with 64 user slots (fm1 1.0)");
+  await expect(ed.locator('.pack[data-pack="rainlight"] tr[data-sound]')).toHaveCount(10);
+  await ed.locator('[data-view="type"]').click();
+  const list = ed.getByTestId("by-type");
+  const all = list.getByRole("button", { name: "All", exact: true });
+  if (await all.isEnabled()) await all.click();          // (every pack with its own slots starts ticked: all 40 already)
+  await expect(list.getByTestId("too-many")).toHaveCount(0);
+  await expect(list.locator('tr[data-of="rainlight"][data-sound="NIGHT SUB"]')).toContainText("USER 31");
+  await expect(list.locator('tr[data-of="rainlight"][data-sound="TOWER RISE"]')).toContainText("USER 40");
+  await expect(list.locator('[data-act="send-types"]')).toHaveText("Send selected (40)");
+  await list.locator('[data-act="send-types"]').click();
+  const dialog = ed.getByRole("dialog");
+  await expect(dialog).toContainText("go into USER 1–40");
+  await dialog.getByRole("button", { name: "Send to the FM-1" }).click();
+  await expect.poll(() => logs(ed), { timeout: 180_000 }).toMatch(/sent (Ochre|Gunmetal|Parallax|Rainlight)(, (Ochre|Gunmetal|Parallax|Rainlight)){3}: USER 1–40/);
+  const u = await ed.evaluate(async () => {
+    const v = (window as unknown as { nwEditor: { fm1: { views: { user(f: number, n: number): Promise<Array<{ slot: number; used: boolean; name: string }>> } } } }).nwEditor.fm1.views;
+    const out = []; for (let f = 0; f < 64; f += 16) out.push(...await v.user(f, 16)); return out;
+  });
+  expect(u.filter((s) => s.used).map((s) => s.slot + 1)).toEqual(Array.from({ length: 40 }, (_, k) => k + 1));
+  expect(u[30].name).toBe("NIGHT SUB");
+  expect(u[39].name).toBe("TOWER RISE");
+  // the Library's own list of user slots pages through all 64
+  await expect(ed.getByRole("button", { name: "USER 49–64" })).toBeVisible();
 });

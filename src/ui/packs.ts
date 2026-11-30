@@ -4,8 +4,8 @@
 // opened from this computer, shown by pack or by type across the packs, with a search. A sound plays on the selected channel or goes into the editor's presets; a pack, or the
 // sounds ticked in it, goes into the FM-1's user slots (each in its own slot) and, if asked, onto channels 1-6.
 import {
-  CATEGORIES, CHANNELS, channelChoices, matchSound, slotOfSound, overwritten, packFromStandard, packFromZip, packToZip, parseFm1PackJson,
-  parsePackJson, parseSound, parseSyx, planPack, planPacks, presetFromPatch, readUserSlots, soundFileName, soundsByCategory, soundToPreset, TR, USER_SLOTS,
+  CATEGORIES, CHANNELS, channelChoices, fitPicks, ownSlots, placePicks, matchSound, slotOfSound, overwritten, packFromStandard, packFromZip, packToZip, parseFm1PackJson,
+  parsePackJson, parseSound, parseSyx, planPack, planPacks, presetFromPatch, readUserSlots, soundFileName, soundsByCategory, soundToPreset, TR,
   type ChannelChoice, type Pack, type PackPick, type PackPlan,
 } from "../protocol";
 import { confirmWrite, download, h, pickFiles } from "./dom";
@@ -175,7 +175,7 @@ export function packs(ed: Editor): HTMLElement {
     let picks: PackPick[] = [], choices: ChannelChoice[] = [];
     try {
       if (s) {
-        plan = planPack(s.pack, { start: s.start, channels: s.channels, only: s.picked });
+        plan = planPack(s.pack, { start: s.start, channels: s.channels, only: s.picked, slots: ed.userSlots });
         const n = plan.slots.length;
         title = n === s.pack.sounds.length ? `Send ${s.pack.title} to the FM-1?` : `Send ${n} sounds to the FM-1?`;
         what = n === s.pack.sounds.length ? `All ${n} sounds of ${s.pack.title}` : `${n} of ${s.pack.title}'s sounds`;
@@ -183,8 +183,8 @@ export function packs(ed: Editor): HTMLElement {
       } else {
         const from = shown.filter((x) => x.picked.size);
         picks = from.map((x) => ({ pack: x.pack, start: x.start, only: x.picked }));
-        plan = planPacks(picks, { channels: false });            // (the slots; the channels as chosen in the dialog)
-        choices = allChannels ? channelChoices(picks) : [];
+        plan = planPacks(picks, { channels: false, slots: ed.userSlots });            // (the slots; the channels as chosen in the dialog)
+        choices = allChannels ? channelChoices(picks, ed.userSlots) : [];
         title = `Send ${plan.slots.length} sound${plan.slots.length > 1 ? "s" : ""} to the FM-1?`;
         what = `${plan.slots.length} sound${plan.slots.length > 1 ? "s" : ""} from ${from.map((x) => x.pack.title).join(", ")}`;
         done = from.map((x) => x.pack.title).join(", ");
@@ -195,7 +195,7 @@ export function packs(ed: Editor): HTMLElement {
     try {
       const st = await fm1.views.state();
       if (st.transport & TR.PLAYING) { ed.log("the FM-1 is playing: stop it first, then send the pack", true); return; }
-      const held = overwritten(plan, await readUserSlots(fm1));
+      const held = overwritten(plan, await readUserSlots(fm1, ed.userSlots));
       // several packs: one choice a channel, the first sound made for it by user slot unless changed here
       const sel = new Map<number, HTMLSelectElement>();
       const extra = choices.length ? h("div", { class: "chplan", "data-testid": "channel-plan" }, ...choices.map((c) => {
@@ -207,7 +207,7 @@ export function packs(ed: Editor): HTMLElement {
       const text = confirmText(what, plan, held, choices.length ? CHANNELS - choices.length : null);
       if (!(await confirmWrite(title, text, "Send to the FM-1", extra))) return;
       if (choices.length)
-        plan = planPacks(picks, { channels: true, choose: new Map([...sel].map(([ch, box]) => [ch, box.value || null])) });
+        plan = planPacks(picks, { channels: true, choose: new Map([...sel].map(([ch, box]) => [ch, box.value || null])), slots: ed.userSlots });
       prog.hidden = false; prog.value = 0;
       await ed.sendPack(plan, (d, t) => { prog.value = t ? d / t : 0; });
       ed.log(`sent ${done}: ${slotList(plan.slots.map((x) => x.slot))}${plan.channels.length ? `, on channel${plan.channels.length > 1 ? "s" : ""} ${plan.channels.map((c) => c.channel + 1).join(", ")}` : ""}`);
@@ -221,6 +221,12 @@ export function packs(ed: Editor): HTMLElement {
   };
 
   /** one sound's row: its tick box, name and tags, engine, slot (with its pack in the type view), and actions */
+  /** the type view: where each picked sound really goes when they are sent together (null: no room) */
+  let placed: Map<Pack, Map<number, number>> | null = null;
+  const slotLabel = (s: Shown, i: number): string => {
+    if (placed && s.picked.has(i)) { const x = placed.get(s.pack)?.get(i); return x === undefined ? "no slot left" : `USER ${x + 1}`; }
+    return `USER ${slotOfSound(s.pack, i, s.start, ed.userSlots) + 1}`;
+  };
   const soundRow = (s: Shown, i: number, withPack: boolean) => {
     const p = s.pack, j = p.sounds[i], c = p.channels.find((x) => x.sound === i);
     const can = !!ed.fm1 && ed.canSound && !working;
@@ -229,7 +235,7 @@ export function packs(ed: Editor): HTMLElement {
     return h("tr", { "data-sound": j.name, "data-of": p.name },
       h("td", { class: "name" }, h("label", { class: "pick" }, box, h("span", {}, j.name, h("span", { class: "tags" }, (j.tags ?? []).join(" "))))),
       h("td", { class: "m kindcol" }, j.engine),
-      h("td", { class: "m size" }, withPack ? h("span", { class: "of" }, `${p.title} · `) : "", `USER ${slotOfSound(p, i, s.start) + 1}`,
+      h("td", { class: "m size" }, withPack ? h("span", { class: "of" }, `${p.title} · `) : "", withPack ? slotLabel(s, i) : `USER ${slotOfSound(p, i, s.start, ed.userSlots) + 1}`,
         c ? h("span", { class: "role" }, ` · CH ${c.channel} ${c.role}`) : ""),
       h("td", { class: "acts" }, h("div", { class: "row" },
         h("button", { class: "btn small", type: "button", "data-act": "audition", disabled: !can, onclick: () => audition(s, i) }, `Play on CH ${ed.channel + 1}`),
@@ -248,7 +254,7 @@ export function packs(ed: Editor): HTMLElement {
       return hits.length ? [head(g.category), ...hits.map((i) => soundRow(s, i, false))] : [];
     });
     const start = h("select", { "aria-label": "Start slot", "data-testid": "pack-start" },
-      ...Array.from({ length: USER_SLOTS - n + 1 }, (_, k) => h("option", { value: k + 1 }, `USER ${k + 1}`)));
+      ...Array.from({ length: Math.max(1, ed.userSlots - n + 1) }, (_, k) => h("option", { value: k + 1 }, `USER ${k + 1}`)));
     start.value = String(s.start);
     start.addEventListener("change", () => { s.start = Number(start.value); s.startSet = true; render(); });
     const chBox = h("input", { type: "checkbox", checked: s.channels, "data-testid": "pack-channels" });
@@ -258,12 +264,12 @@ export function packs(ed: Editor): HTMLElement {
     return h("div", { class: "pack", "data-pack": p.name },
       h("h4", {}, p.title, s.from === "file" ? h("span", { class: "pill" }, "file") : ""),
       p.description ? h("p", { class: "desc" }, p.description) : "",
-      p.slots ? "" : h("p", { class: "hint", "data-testid": "pack-noslots" }, `No user slots of its own: it goes from USER ${s.start} (${ed.fm1 ? "the first room on your FM-1" : "pick the start below"}), and the confirm names any slot it would replace. Tick its sounds, or All.`),
+      ownSlots(p, ed.userSlots) ? "" : h("p", { class: "hint", "data-testid": "pack-noslots" }, `No user slots of its own: it goes from USER ${s.start} (${ed.fm1 ? "the first room on your FM-1" : "pick the start below"}), and the confirm names any slot it would replace. Tick its sounds, or All.`),
       table(rows),
       h("div", { class: "row packctl" },
         h("button", { class: "btn small", type: "button", disabled: all, onclick: () => { s.picked = new Set(p.sounds.map((_, i) => i)); render(); } }, "All"),
         h("button", { class: "btn small", type: "button", disabled: !picked, onclick: () => { s.picked.clear(); render(); } }, "None"),
-        p.slots ? "" : h("label", { class: "opt" }, "Start at", start),
+        ownSlots(p, ed.userSlots) ? "" : h("label", { class: "opt" }, "Start at", start),
         h("label", { class: "opt" }, chBox, `Also put the first six on channels 1–${CHANNELS}`)),
       h("div", { class: "row packctl" },
         h("button", { class: "btn small solid", type: "button", "data-act": "send-pack", disabled: !can || !ed.views || !picked, onclick: () => send(s) },
@@ -274,11 +280,17 @@ export function packs(ed: Editor): HTMLElement {
 
   /** every pack's sounds, by what they are for: one list, one send */
   const typeView = () => {
+    // (the slots the picked sounds really get together: a pack without slots of its own fills the free ones)
+    placed = null;
+    try {
+      const fitted = fitPicks(shown.map((x) => ({ pack: x.pack, start: x.start, only: x.picked })), ed.userSlots);
+      placed = new Map(placePicks(fitted.picks, ed.userSlots).map((x) => [x.pick.pack, x.slots]));
+    } catch { placed = null; }
     const can = !!ed.fm1 && ed.canSound && !working;
     const rows: HTMLElement[] = [];
     for (const c of [...CATEGORIES, "other"]) {
       const hits = shown.flatMap((s) => soundsByCategory(s.pack).filter((g) => g.category === c)
-        .flatMap((g) => g.sounds.filter((i) => matchSound(s.pack, i, query)).map((i) => ({ own: s.pack.slots ? 0 : 1, slot: slotOfSound(s.pack, i, s.start), row: soundRow(s, i, true) }))))
+        .flatMap((g) => g.sounds.filter((i) => matchSound(s.pack, i, query)).map((i) => ({ own: ownSlots(s.pack, ed.userSlots) ? 0 : 1, slot: placed?.get(s.pack)?.get(i) ?? slotOfSound(s.pack, i, s.start, ed.userSlots), row: soundRow(s, i, true) }))))
         .sort((a, b) => a.own - b.own || a.slot - b.slot).map((x) => x.row);   // (by slot, as the FM-1 lists them; packs without slots after)
       if (hits.length) rows.push(head(c), ...hits);
     }
@@ -286,14 +298,23 @@ export function packs(ed: Editor): HTMLElement {
     const chBox = h("input", { type: "checkbox", checked: allChannels, "data-testid": "types-channels" });
     chBox.addEventListener("change", () => { allChannels = chBox.checked; });
     const w = why();
+    // more picked than the user slots hold (32, or 64 on fm1 1.0): say how many fit and which would be left out, and offer to untick them
+    const fit = picked ? fitPicks(shown.map((x) => ({ pack: x.pack, start: x.start, only: x.picked })), ed.userSlots) : { picks: [], left: [] };
+    const over = fit.left.length ? h("div", { class: "hint", "data-testid": "too-many", role: "status" },
+      `${picked} sounds picked; the FM-1 has ${ed.userSlots} user slots, so ${picked - fit.left.length} fit. Left out: ${fit.left.map((x) => `${x.pack.sounds[x.sound].name} (${x.pack.title})`).join(", ")}. `,
+      h("button", { class: "btn small", type: "button", "data-act": "untick-over", onclick: () => {
+        for (const x of fit.left) shown.find((s) => s.pack === x.pack)?.picked.delete(x.sound);
+        render();
+      } }, `Untick the ${fit.left.length} that don't fit`)) : "";
     return h("div", { class: "pack bytype", "data-testid": "by-type" },
       rows.length ? table(rows) : h("p", { class: "hint" }, "No sound matches."),
       h("div", { class: "row packctl" },
         h("button", { class: "btn small", type: "button", disabled: picked === total, onclick: () => { for (const s of shown) s.picked = new Set(s.pack.sounds.map((_, i) => i)); render(); } }, "All"),
         h("button", { class: "btn small", type: "button", disabled: !picked, onclick: () => { for (const s of shown) s.picked.clear(); render(); } }, "None"),
         h("label", { class: "opt" }, chBox, `Also put each pack's first six on channels 1–${CHANNELS}`)),
+      over,
       h("div", { class: "row packctl" },
-        h("button", { class: "btn small solid", type: "button", "data-act": "send-types", disabled: !can || !ed.views || !picked, onclick: () => send(null) },
+        h("button", { class: "btn small solid", type: "button", "data-act": "send-types", disabled: !can || !ed.views || !picked || !!fit.left.length, onclick: () => send(null) },
           `Send selected (${picked})`),
         w ? h("span", { class: "hint" }, w) : ""));
   };
@@ -327,11 +348,11 @@ export function packs(ed: Editor): HTMLElement {
   let roomFor = "";
   const findRoom = async () => {
     const id = ed.cap ? `${ed.cap.identity}:${shown.length}` : "";
-    if (!ed.fm1 || !ed.views || !id || id === roomFor || !shown.some((x) => !x.pack.slots && !x.startSet)) return;
+    if (!ed.fm1 || !ed.views || !id || id === roomFor || !shown.some((x) => !ownSlots(x.pack, ed.userSlots) && !x.startSet)) return;
     roomFor = id;
     try {
-      const used = (await readUserSlots(ed.fm1)).map((u) => u.used);
-      for (const x of shown) if (!x.pack.slots && !x.startSet) x.start = freeStart(used, x.pack.sounds.length, x.pack.firstSlot);
+      const used = (await readUserSlots(ed.fm1, ed.userSlots)).map((u) => u.used);
+      for (const x of shown) if (!ownSlots(x.pack, ed.userSlots) && !x.startSet) x.start = freeStart(used, x.pack.sounds.length, x.pack.firstSlot);
       if (!working) render();
     } catch { roomFor = ""; }
   };

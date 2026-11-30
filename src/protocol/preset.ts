@@ -4,11 +4,12 @@
 //
 // Device format, little-endian:
 //   0 magic "NWPR" | 4 version 1 | 5 engine | 6 flags (bit 0 play on the selected channel, bit 1 keep in user slot)
-//   7 slot 0..31 | 8 name length 0..16 | 9 the name, 16 bytes padded with 0 | 25 N | 26 N x (u16 id, i16 value)
+//   7 slot 0..63 (0..31 before fm1 1.0) | 8 name length 0..16 | 9 the name, 16 bytes padded with 0 | 25 N | 26 N x (u16 id, i16 value)
 //   26+4N has FM6 patch (1/0) | 27+4N the patch, 96 bytes
 // A value goes by its id, never by its place: an id a firmware does not know is skipped, one left out keeps the
 // engine preset's value, and a later version only adds fields after these.
 import { ascii, i16, Reader, u16 } from "./bytes";
+import { USER_SLOTS_MAX } from "./capability";
 import { ENGINES, isModId, MOD_AMT_MAX, MOD_AMT_MIN, MOD_SLOTS, MOD_SOURCES, MOD_TARGETS, MOD_VIAS, modIds, sourceIndex, targetIndex, viaId, viaIndex } from "./ids";
 
 export const PRESET_MAGIC = "NWPR";
@@ -16,7 +17,7 @@ export const PRESET_VERSION = 1;
 export const PRESET_MAX = 640;           // the FM-1's buffer for a preset write (app.c PRESET_MAX)
 export const NAME_MAX = 16;
 export const FM6_BYTES = 96;
-export const USER_SLOTS = 32;
+export const USER_SLOTS = 32;           // (a firmware that says nothing: 0.1.x; fm1 1.0 says user_slots=64: USER_SLOTS_MAX)
 export const FLAG_PLAY = 1, FLAG_STORE = 2;
 
 export interface DevicePreset {
@@ -39,7 +40,7 @@ const clampI16 = (v: number): number => Math.max(-32768, Math.min(32767, Math.ro
 
 export function encodePreset(p: DevicePreset): Uint8Array {
   if (p.engine < 0 || p.engine > 255) throw new PresetError("engine out of range");
-  if (p.slot < 0 || p.slot >= USER_SLOTS) throw new PresetError("slot 0..31");
+  if (p.slot < 0 || p.slot >= USER_SLOTS_MAX) throw new PresetError("slot 0..63");
   const name = ascii(p.name).slice(0, NAME_MAX);
   const out = [...ascii(PRESET_MAGIC), p.version || PRESET_VERSION, p.engine, p.flags & 0xff, p.slot, name.length,
     ...name, ...new Array(NAME_MAX - name.length).fill(0), p.values.length];

@@ -95,3 +95,24 @@ describe("waveform", () => {
     expect(wave(W("KIT"), 0).name).toBe("KIT");
   });
 });
+
+describe("the user presets in a restore: 32 slots (fm1 0.1.x) and 64 (fm1 1.0)", () => {
+  const file = (room: number, flags = 3): FileInfo => ({ index: 9, name: "user-presets", kind: 2, kindName: "preset", flags, size: room, room } as unknown as FileInfo);
+  const zipOf = (n: number) => zip([{ name: "files/user-presets", data: Uint8Array.from({ length: n }, (_, i) => i & 0x7f) }]);
+  const none = async () => ({ size: 0, crc: 0 });
+  it("an 8 KiB backup goes into a 64-slot FM-1 as its first 32 slots, the rest empty", async () => {
+    const plan = await planRestore(await zipOf(8192), [file(20480)], false, none);
+    expect(plan.send).toHaveLength(1);
+    const d = plan.send[0].data;
+    expect(d.length).toBe(20480);
+    expect([...d.subarray(0, 8192)]).toEqual(Array.from({ length: 8192 }, (_, i) => i & 0x7f));
+    expect(d.subarray(8192).every((x) => x === 0xff)).toBe(true);
+    expect(plan.send[0].crc).toBe(crc32(d));
+  });
+  it("a 20 KiB backup restores whole on a 64-slot FM-1, and is skipped (said why) on a 32-slot one", async () => {
+    expect((await planRestore(await zipOf(20480), [file(20480)], false, none)).send[0].data.length).toBe(20480);
+    const old = await planRestore(await zipOf(20480), [file(8192)], false, none);
+    expect(old.send).toHaveLength(0);
+    expect(old.skip[0].why).toMatch(/64 slots: this FM-1 keeps 32/);
+  });
+});

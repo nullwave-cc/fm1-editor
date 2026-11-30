@@ -3,9 +3,10 @@
 // Sound packs: a pack's JSON checked, the plan of slots and channels (all the sounds, or those picked), and the whole
 // send against a pretend FM-1 (its "preset" file, its user slots and loads, 0x70 STATE for the transport).
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   CATEGORIES, crc32, decodePreset, deviceName, ENGINES, Fm1, fromHex, overwritten, PackError, PackSendError, packToJson, parsePackJson,
-  planPack, planPacks, channelChoices, matchSound, sendPack, soundsByCategory, type Frame,
+  planPack, planPacks, channelChoices, fitPicks, matchSound, ownSlots, sendPack, slotOfSound, soundsByCategory, userSlotsOf, type Frame,
 } from "../../src/protocol";
 import { FakeWire } from "./fake";
 import GUNMETAL from "./fixtures/pack-gunmetal.json";
@@ -34,7 +35,7 @@ describe("parsePackJson", () => {
     expect(() => parsePackJson(mod((o) => { o.format = "nullwave-preset"; }))).toThrow(/format/);
     expect(() => parsePackJson(mod((o) => { o.version = 2; }))).toThrow(/version 2/);
     expect(() => parsePackJson(mod((o) => { o.first_slot = 0; }))).toThrow(/first_slot/);
-    expect(() => parsePackJson(mod((o) => { o.first_slot = 24; }))).toThrow(/past USER 32/);
+    expect(() => parsePackJson(mod((o) => { o.first_slot = 56; }))).toThrow(/past USER 64/);     // (a file may name 1..64)
     expect(() => parsePackJson(mod((o) => { o.sounds = []; }))).toThrow(/no sounds/);
     expect(() => parsePackJson(mod((o) => { (o.sounds as Array<Record<string, unknown>>)[3].engine = "BANJO"; }))).toThrow(/sound 4: unknown engine BANJO/);
     expect(() => parsePackJson(mod((o) => { (o.channels as Array<Record<string, unknown>>)[1].channel = 7; }))).toThrow(/channel 7/);
@@ -74,7 +75,7 @@ describe("each sound its own slot (the soundbank's packs)", () => {
   });
   it("refuses a slot out of range, twice, or on only some sounds", () => {
     const set = (f: (s: Array<Record<string, unknown>>) => void) => () => parsePackJson(mod((o) => f(o.sounds as Array<Record<string, unknown>>)));
-    expect(set((x) => { x.forEach((y, i) => { y.slot = i + 1; }); x[3].slot = 33; })).toThrow(/sound 4: slot 33/);
+    expect(set((x) => { x.forEach((y, i) => { y.slot = i + 1; }); x[3].slot = 65; })).toThrow(/sound 4: slot 65/);
     expect(set((x) => { x.forEach((y, i) => { y.slot = i + 1; }); x[3].slot = 1; })).toThrow(/USER 1 twice/);
     expect(set((x) => { x[0].slot = 5; })).toThrow(/on every sound/);
   });
@@ -96,7 +97,10 @@ describe("planPacks and matchSound: the type view", () => {
     expect(planPacks([{ pack: g, only: [0] }], { channels: false }).channels).toEqual([]);
   });
   it("refuses two sounds for one slot, and nothing picked", () => {
-    expect(() => planPacks([{ pack: g, only: [0] }, { pack: o, start: 11, only: [0] }])).toThrow(/USER 11: both SCREAM GROWL \(Gunmetal\) and SCREAM GROWL \(Ochre\)/);
+    // (a pack without slots of its own moves out of the way: its sound for USER 11 goes to the next free slot)
+    expect(planPacks([{ pack: g, only: [0] }, { pack: o, start: 11, only: [0] }]).slots.map((x) => [x.slot + 1, x.json.name])).toEqual([[11, "SCREAM GROWL"], [12, "SCREAM GROWL"]]);
+    const typed = parsePackJson(JSON.stringify(GUNMETAL)), twin = parsePackJson(JSON.stringify({ ...GUNMETAL, name: "twin", title: "Twin" }));
+    expect(() => planPacks([{ pack: typed, only: [0] }, { pack: twin, only: [0] }])).toThrow(/USER 2 would hold both SCREAM GROWL \(Gunmetal\) and SCREAM GROWL \(Twin\)\. Untick one of them\./);
     expect(() => planPacks([{ pack: g, only: [] }])).toThrow(/no sounds picked/);
   });
   it("gives each channel one sound made for it: the first by slot, or the one chosen, or none", () => {
@@ -298,5 +302,69 @@ describe("freeStart: where a pack without slots goes", () => {
     expect(freeStart(used([]), 10, 5)).toBe(1);
     expect(freeStart(used([1, 2, 3, 12]), 10, 5)).toBe(13);
     expect(freeStart(used(Array.from({ length: 30 }, (_, i) => i + 1)), 10, 5)).toBe(5);
+  });
+});
+
+describe("the soundbank's four packs at once (three share USER 1-30 by type, Rainlight has no slots of its own)", () => {
+  const v1 = (n: string) => parsePackJson(readFileSync(new URL(`./fixtures/v1/${n}.json`, import.meta.url), "utf8"));
+  const [o, g, p, r] = ["ochre", "gunmetal", "parallax", "rainlight"].map(v1);
+  it("all of them: too many for 32 slots, said in plain words", () => {
+    expect(() => planPacks([{ pack: o }, { pack: g }, { pack: p }, { pack: r, start: 1 }])).toThrow(
+      "Rainlight has no user slots of its own and needs 10 free ones, but only USER 31, USER 32 are left once Ochre, Gunmetal, Parallax are in. Tick fewer sounds, or send Rainlight on its own.");
+  });
+  it("Rainlight's sounds go to the slots the others leave free", () => {
+    const two = planPacks([{ pack: o }, { pack: g }, { pack: p }, { pack: r, start: 1, only: [0, 1] }], { channels: false });
+    expect(two.slots.filter((x) => x.json.name === "NIGHT SUB" || x.json.name === "GLASS ECHO").map((x) => x.slot + 1)).toEqual([31, 32]);
+    const withOchre = planPacks([{ pack: o }, { pack: r, start: 1 }], { channels: false });
+    expect(withOchre.slots.filter((x) => r.sounds.includes(x.json)).map((x) => x.slot + 1)).toEqual([2, 3, 5, 6, 8, 9, 11, 12, 14, 15]);
+    expect(new Set(withOchre.slots.map((x) => x.slot)).size).toBe(20);
+  });
+  it("channels: each channel's choices name the slots the sounds really go to", () => {
+    const ch = channelChoices([{ pack: o }, { pack: r, start: 1 }]);
+    expect(ch[0].options.map((x) => [x.name, x.slot + 1])).toEqual([["BASALT SUB", 1], ["NIGHT SUB", 2]]);
+  });
+});
+
+describe("fitPicks: more than 32 sounds picked", () => {
+  const v1 = (n: string) => parsePackJson(readFileSync(new URL(`./fixtures/v1/${n}.json`, import.meta.url), "utf8"));
+  const [o, g, p, r] = ["ochre", "gunmetal", "parallax", "rainlight"].map(v1);
+  it("all 40: 32 fit, Rainlight's last 8 left out, and what fits plans without an error", () => {
+    const fit = fitPicks([{ pack: o }, { pack: g }, { pack: p }, { pack: r, start: 1 }]);
+    expect(fit.left.map((x) => x.pack.sounds[x.sound].name)).toEqual(r.sounds.slice(2).map((s) => s.name));
+    const plan = planPacks(fit.picks, { channels: false });
+    expect(plan.slots).toHaveLength(32);
+  });
+  it("what already fits is left as it is", () => {
+    const fit = fitPicks([{ pack: o }, { pack: r, start: 1 }]);
+    expect(fit.left).toEqual([]);
+  });
+});
+
+describe("64 user slots (fm1 1.0, user_slots=64): Rainlight in USER 31-40, all 40 sounds at once", () => {
+  const v1raw = (n: string) => JSON.parse(readFileSync(new URL(`./fixtures/v1/${n}.json`, import.meta.url), "utf8"));
+  const [o, g, p] = ["ochre", "gunmetal", "parallax"].map((n) => parsePackJson(JSON.stringify(v1raw(n))));
+  const rj = v1raw("rainlight");
+  const r = parsePackJson(JSON.stringify({ ...rj, first_slot: 31, sounds: rj.sounds.map((s: object, k: number) => ({ ...s, slot: 31 + k })) }));
+  const all = [{ pack: o }, { pack: g }, { pack: p }, { pack: r }];
+  it("the slot count from the hello: user_slots, else 32", () => {
+    const cap = (extras: Record<string, string>) => ({ extras }) as unknown as Parameters<typeof userSlotsOf>[0];
+    expect(userSlotsOf(cap({ user_slots: "64" }))).toBe(64);
+    expect(userSlotsOf(cap({}))).toBe(32);
+    expect(userSlotsOf(cap({ user_slots: "999" }))).toBe(64);
+  });
+  it("on 64 slots every sound keeps its own slot: USER 1-40, nothing left out", () => {
+    expect(fitPicks(all, 64).left).toEqual([]);
+    const plan = planPacks(all, { channels: false, slots: 64 });
+    expect(plan.slots.map((x) => x.slot + 1)).toEqual(Array.from({ length: 40 }, (_, k) => k + 1));
+    expect(plan.slots.filter((x) => r.sounds.includes(x.json)).map((x) => x.slot + 1)).toEqual([31, 32, 33, 34, 35, 36, 37, 38, 39, 40]);
+  });
+  it("on 32 slots Rainlight's own slots are not there: it fills the free ones, 32 fit", () => {
+    expect(ownSlots(r, 32)).toBeNull();
+    expect(ownSlots(r, 64)).toEqual(Array.from({ length: 10 }, (_, k) => 30 + k));
+    const fit = fitPicks(all, 32);
+    expect(fit.left).toHaveLength(8);
+    expect(planPacks(fit.picks, { channels: false, slots: 32 }).slots).toHaveLength(32);
+    expect(slotOfSound(r, 0, 1, 32)).toBe(0);
+    expect(slotOfSound(r, 0, 1, 64)).toBe(30);
   });
 });

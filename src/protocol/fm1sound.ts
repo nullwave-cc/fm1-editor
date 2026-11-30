@@ -52,7 +52,7 @@ export interface NativeNullwave {
   name: string;                            // the FM-1's name for it, as it shows it
   engine: string;
   category?: string;                       // the pack's own category (bass, motion, lead, ...)
-  slot?: number;                           // its user slot in a soundbank pack, 1..32
+  slot?: number;                           // its user slot in a soundbank pack, 1..64 (1..32 before fm1 1.0)
   params: Record<string, Record<string, number>>;   // group -> name -> value
   ids: Record<string, number>;             // "group/name" -> the value's id
   mods?: PresetMod[];
@@ -305,7 +305,7 @@ export function presetFromPatch(p: Fm6Patch, name = p.name): PresetJson {
 
 export type SoundLayer = "native" | "classic" | "portable";
 
-/** a sound -> the preset the editor sends, and the layer it came from (slot: native.nullwave's user slot, 1..32) */
+/** a sound -> the preset the editor sends, and the layer it came from (slot: native.nullwave's user slot, 1..64) */
 export function soundToPreset(s: Fm1Sound): { json: PresetJson; layer: SoundLayer; slot?: number } {
   const nw = s.native?.[NATIVE_ID] as Partial<NativeNullwave> | undefined;
   const tags = (s.tags ?? []).filter((t) => typeof t === "string");

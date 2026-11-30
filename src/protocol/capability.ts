@@ -93,28 +93,37 @@ export interface EditorSupport {
   cmds: Record<number, number>;
   /** editor_mod: the modulation's level (1: four slots and one LFO) */
   mod: number;
+  /** user_slots: the user preset slots (from fm1 1.0: 64; a firmware that does not say it has 32) */
+  userSlots: number;
 }
 /** the highest version of each nullwave command this editor speaks */
 export const EDITOR_SPEAKS: Record<number, number> = { 0x70: 3, 0x71: 2, 0x72: 1, 0x73: 1, 0x74: 1, 0x75: 1, 0x76: 1 };
 
 /** what this editor can do with this firmware, by its extras tag editor=nullwave/N. A newer protocol than this
  *  editor's is used in full for the commands this editor knows (each at the lower of the two versions): never files only */
+/** the user preset slots a firmware has: its user_slots tag (fm1 1.0: 64), else 32 (0.1.x); held to 1..64 */
+export const USER_SLOTS_OLD = 32, USER_SLOTS_MAX = 64;
+export function userSlotsOf(cap: Capability): number {
+  const n = Number(cap.extras.user_slots);
+  return Number.isInteger(n) && n >= 1 ? Math.min(n, USER_SLOTS_MAX) : USER_SLOTS_OLD;
+}
+
 export function editorSupport(cap: Capability): EditorSupport {
   const tag = cap.extras.editor || "";
   const m = /^([a-z0-9_-]+)\/(\d+)$/i.exec(tag);
   if (!m || m[1].toLowerCase() !== EDITOR_TAG)
-    return { level: "files", version: 0, why: tag ? `the firmware's editor is ${tag}, not nullwave` : "the firmware names no editor", cmds: {}, mod: 1 };
-  const v = Number(m[2]), mod = editorMod(cap);
+    return { level: "files", version: 0, why: tag ? `the firmware's editor is ${tag}, not nullwave` : "the firmware names no editor", cmds: {}, mod: 1, userSlots: USER_SLOTS_OLD };
+  const v = Number(m[2]), mod = editorMod(cap), userSlots = userSlotsOf(cap);
   const fw = editorCommands(cap), cmds: Record<number, number> = {};
   for (const [c, n] of Object.entries(fw)) if (EDITOR_SPEAKS[Number(c)]) cmds[Number(c)] = Math.min(n, EDITOR_SPEAKS[Number(c)]);
   if (v >= EDITOR_VERSION) {
     // (no editor_cmds: every command at version 1)
     if (!Object.keys(cmds).length) for (const c of Object.keys(EDITOR_SPEAKS)) cmds[Number(c)] = 1;
     const why = v > EDITOR_VERSION ? `firmware with editor=nullwave/${v}, newer than this editor (nullwave/${EDITOR_VERSION}): what this editor knows works; reload the page for the newest editor` : "";
-    return { level: "full", version: v, why, cmds, mod };
+    return { level: "full", version: v, why, cmds, mod, userSlots };
   }
-  if (v === 2) return { level: "full", version: v, why: "firmware with editor=nullwave/2: no views (transport, patterns, song, preset lists); update the firmware", cmds: { 0x74: 1, 0x75: 1, 0x76: 1 }, mod };
-  return { level: "sound", version: v, why: `firmware with editor=nullwave/${v}: no follow and no views; update the firmware`, cmds: {}, mod };
+  if (v === 2) return { level: "full", version: v, why: "firmware with editor=nullwave/2: no views (transport, patterns, song, preset lists); update the firmware", cmds: { 0x74: 1, 0x75: 1, 0x76: 1 }, mod, userSlots };
+  return { level: "sound", version: v, why: `firmware with editor=nullwave/${v}: no follow and no views; update the firmware`, cmds: {}, mod, userSlots };
 }
 
 export const hasService = (cap: Capability, bit: number): boolean => ((cap.bits >>> bit) & 1) === 1;

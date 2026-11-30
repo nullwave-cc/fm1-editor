@@ -4,7 +4,7 @@
 // FOCUS, so the FM-1's keys play what the editor shows. From 0x70 STATE: the engine, the sound's name, the level,
 // muted and soloed (set here too with firmware that takes them: STATE ops 7, 8), the pattern and the voices sounding. The selected strip has a preset picker (0x73): the engine's
 // factory sounds and the user slots in use, loaded as PRESETS on the FM-1 does, also while it plays.
-import { CHANNELS, CHF, ENGINES, KIND } from "../protocol";
+import { CHANNELS, CHF, ENGINES, KIND, readUserSlots } from "../protocol";
 import { FACTORY } from "../lib/factory";
 import { h } from "./dom";
 import { runs } from "./needs";
@@ -61,7 +61,7 @@ export function channels(ed: Editor): HTMLElement {
     if (key !== pickFor) {
       pickFor = key;
       try {
-        const [fac, user] = await Promise.all([ed.factory(c.engine), ed.fm1.views.user(0, 16).then(async (a) => [...a, ...(await ed.fm1!.views.user(16, 16))])]);
+        const [fac, user] = await Promise.all([ed.factory(c.engine), readUserSlots(ed.fm1, ed.userSlots)]);
         if (pickFor !== key) return;
         const used = user.filter((u) => u.used);
         pick.replaceChildren(h("option", { value: "", disabled: true }, "Preset…"),

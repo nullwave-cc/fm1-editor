@@ -3,17 +3,18 @@
 // Sound packs (the soundbank's packs/fm1-*/sounds.json): a pack's JSON checked, the plan of which user slot gets
 // which sound (and which channel loads which slot), and the whole pack sent to the FM-1.
 //
-//   { "format": "nullwave-pack", "version": 1, "name", "title", "description", "first_slot": 1..32,
+//   { "format": "nullwave-pack", "version": 1, "name", "title", "description", "first_slot": 1..64,
 //     "channels": [{ "channel": 1..6, "role": "BASS", "sound": 0 }], "sounds": [nullwave-preset, ...] }
 //
 // first_slot and the channels count from 1, as the FM-1 shows them; a channel's sound is an index into sounds. A
-// sound may name its own user slot ("slot": 1..32, every sound then, no two the same): the soundbank's packs do, so
+// sound may name its own user slot ("slot": 1..64 (1..32 on fm1 0.1.x), every sound then, no two the same): the soundbank's packs do, so
 // the FM-1's user slots go by type across the packs (USER 1-3 the basses, 4-6 the motion sounds, ...). Without
 // them, the sounds follow one another from first_slot (or the start asked for).
 import type { Fm1 } from "./client";
 import type { Fm1PackJson } from "./fm1pack";
 import type { Fm1Sound } from "./fm1sound";
 import { CHANNELS } from "./follow";
+import { USER_SLOTS_MAX } from "./capability";
 import { deviceName, parsePresetJson, USER_SLOTS, type DevicePreset, type PresetJson } from "./preset";
 import { KIND, TR, type UserSlot } from "./views";
 
@@ -43,8 +44,8 @@ export interface Pack {
   name: string;
   title: string;
   description: string;
-  firstSlot: number;                     // 1..32
-  slots: number[] | null;                // each sound's own user slot, 0..31 (null: one after another from firstSlot)
+  firstSlot: number;                     // 1..64
+  slots: number[] | null;                // each sound's own user slot, 0..63 (null: one after another from firstSlot)
   channels: PackChannel[];               // channel 1..6
   sounds: PresetJson[];
   /** read from the FM-1 sounds standard (fm1pack.ts): its pack.json, its sounds as they were and its licence, so it
@@ -68,19 +69,19 @@ export function parsePackJson(text: string): Pack {
     try { return parsePresetJson(JSON.stringify(s)); } catch (e) { throw new PackError(`sound ${i + 1}: ${(e as Error).message}`); }
   });
   const first = o.first_slot ?? 1;
-  if (typeof first !== "number" || !Number.isInteger(first) || first < 1 || first > USER_SLOTS)
-    throw new PackError(`first_slot ${String(first)}: 1..${USER_SLOTS}`);
+  if (typeof first !== "number" || !Number.isInteger(first) || first < 1 || first > USER_SLOTS_MAX)
+    throw new PackError(`first_slot ${String(first)}: 1..${USER_SLOTS_MAX}`);
   const own = (o.sounds as Array<Record<string, unknown>>).map((x) => x?.slot);
   let slots: number[] | null = null;
   if (own.some((x) => x !== undefined)) {
     slots = own.map((x, i) => {
-      if (typeof x !== "number" || !Number.isInteger(x) || x < 1 || x > USER_SLOTS) throw new PackError(`sound ${i + 1}: slot ${String(x)}: 1..${USER_SLOTS}, on every sound`);
+      if (typeof x !== "number" || !Number.isInteger(x) || x < 1 || x > USER_SLOTS_MAX) throw new PackError(`sound ${i + 1}: slot ${String(x)}: 1..${USER_SLOTS_MAX}, on every sound`);
       return x - 1;
     });
     const dup = slots.find((x, i) => slots!.indexOf(x) !== i);
     if (dup !== undefined) throw new PackError(`USER ${dup + 1} twice`);
-  } else if (first - 1 + sounds.length > USER_SLOTS)
-    throw new PackError(`${sounds.length} sounds from USER ${first} go past USER ${USER_SLOTS}`);
+  } else if (first - 1 + sounds.length > USER_SLOTS_MAX)
+    throw new PackError(`${sounds.length} sounds from USER ${first} go past USER ${USER_SLOTS_MAX}`);
   const channels: PackChannel[] = [];
   if (o.channels !== undefined && !Array.isArray(o.channels)) throw new PackError("channels: a list");
   for (const c of (o.channels ?? []) as Array<Record<string, unknown>>) {
@@ -103,18 +104,22 @@ export function packToJson(p: Pack): string {
     sounds: p.slots ? p.sounds.map((s, i) => ({ ...s, slot: p.slots![i] + 1 })) : p.sounds }, null, 2) + "\n";
 }
 
-export interface PlanSlot { slot: number; sound: number; json: PresetJson }          // slot 0..31
+export interface PlanSlot { slot: number; sound: number; json: PresetJson }          // slot 0..63
 export interface PlanChannel { channel: number; slot: number; sound: number; role: string }   // channel 0..5
 export interface PackPlan { slots: PlanSlot[]; channels: PlanChannel[] }
 
 /** which user slot gets which sound (each its own, when the pack names them; else from start, 1-based, by default
  *  the pack's first_slot), and with channels: which channel loads which slot. only: the sounds picked (their indexes);
  *  each keeps its own slot, and a channel whose sound is not picked is left as it is */
-export function planPack(p: Pack, { start = p.firstSlot, channels = true, only }: { start?: number; channels?: boolean; only?: Iterable<number> } = {}): PackPlan {
-  if (!p.slots && (!Number.isInteger(start) || start < 1 || start - 1 + p.sounds.length > USER_SLOTS))
-    throw new PackError(`${p.sounds.length} sounds don't fit from USER ${start}: USER ${USER_SLOTS - p.sounds.length + 1} at most`);
+/** a pack's own slots, when this FM-1 has them all (a pack laid out for 64 slots, on a firmware with 32: none) */
+export const ownSlots = (p: Pack, slots = USER_SLOTS): number[] | null => (p.slots && p.slots.every((x) => x < slots) ? p.slots : null);
+
+export function planPack(p: Pack, { start = p.firstSlot, channels = true, only, slots: n = USER_SLOTS }: { start?: number; channels?: boolean; only?: Iterable<number>; slots?: number } = {}): PackPlan {
+  const own = ownSlots(p, n);
+  if (!own && (!Number.isInteger(start) || start < 1 || start - 1 + p.sounds.length > n))
+    throw new PackError(`${p.sounds.length} sounds don't fit from USER ${start}: USER ${n - p.sounds.length + 1} at most`);
   const pick = only === undefined ? null : new Set(only);
-  const slotOf = (i: number) => slotOfSound(p, i, start);
+  const slotOf = (i: number) => (own ? own[i] : start - 1 + i);
   const slots = p.sounds.map((json, sound) => ({ slot: slotOf(sound), sound, json })).filter((s) => !pick || pick.has(s.sound));
   if (!slots.length) throw new PackError("no sounds picked");
   return {
@@ -124,8 +129,8 @@ export function planPack(p: Pack, { start = p.firstSlot, channels = true, only }
   };
 }
 
-/** a sound's user slot, 0..31: its own, or start (1-based) + its index */
-export const slotOfSound = (p: Pack, i: number, start = p.firstSlot): number => p.slots ? p.slots[i] : start - 1 + i;
+/** a sound's user slot, 0..63: its own, or start (1-based) + its index */
+export const slotOfSound = (p: Pack, i: number, start = p.firstSlot, n = USER_SLOTS): number => { const own = ownSlots(p, n); return own ? own[i] : start - 1 + i; };
 
 /** sounds picked in several packs, one plan: each sound to its own slot (its pack's start + its index, or its own
  *  slot). Two sounds for one slot are refused (PackError names them). With channels, each channel 1-6 gets one of the
@@ -140,35 +145,95 @@ const normPicks = (picks: PackPick[]) => picks
   .map((p) => ({ ...p, only: p.only === undefined ? undefined : [...p.only] }))
   .filter((p) => p.only === undefined || p.only.length);
 
+const slotNames = (slots: number[]): string => slots.map((x) => `USER ${x + 1}`).join(", ");
+
+/** where each picked sound goes, when several packs are sent at once: a pack with slots of its own keeps them (the
+ *  soundbank's packs share the slots by type), then a pack without them goes from its start (each sound at start + its
+ *  index), a sound whose slot another one takes moving to the next free slot. Too few free slots: a PackError that says
+ *  so in plain words. -> for each pick, its sounds' slots (0..63) */
+export function placePicks(picks: PackPick[], n = USER_SLOTS): Array<{ pick: PackPick; slots: Map<number, number> }> {
+  const ps = normPicks(picks);
+  const taken = new Map<number, string>();
+  const out = ps.map((p) => ({ pick: p, slots: new Map<number, number>() }));
+  for (const o of out.filter((x) => ownSlots(x.pick.pack, n))) {
+    const plan = planPack(o.pick.pack, { channels: false, only: o.pick.only, slots: n });
+    for (const x of plan.slots) {
+      const who = `${x.json.name} (${o.pick.pack.title})`;
+      if (taken.has(x.slot))
+        throw new PackError(`USER ${x.slot + 1} would hold both ${taken.get(x.slot)} and ${who}. Untick one of them.`);
+      taken.set(x.slot, who);
+      o.slots.set(x.sound, x.slot);
+    }
+  }
+  for (const o of out.filter((x) => !ownSlots(x.pick.pack, n))) {
+    const p = o.pick.pack, want = [...(o.pick.only ?? p.sounds.map((_, i) => i))].sort((a, b) => a - b);
+    const start = (o.pick.start ?? p.firstSlot) - 1;
+    const free = Array.from({ length: n }, (_, x) => x).filter((x) => !taken.has(x));
+    if (free.length < want.length) {
+      const others = [...new Set([...taken.values()].map((w) => w.slice(w.lastIndexOf("(") + 1, -1)))].join(", ");
+      throw new PackError(`${p.title} has no user slots of its own and needs ${want.length} free ones, but ${free.length ? `only ${slotNames(free)} ${free.length > 1 ? "are" : "is"} left` : "none is left"} once ${others} ${others.includes(",") ? "are" : "is"} in. Tick fewer sounds, or send ${p.title} on its own.`);
+    }
+    // each sound where its start puts it (start + its index), or, when another sound has that slot, the next free one
+    for (const i of want) {
+      let x = start + i;
+      if (x < 0 || x >= n || taken.has(x)) {
+        const from = Math.max(0, Math.min(n - 1, x));
+        x = Array.from({ length: n }, (_, k) => (from + k) % n).find((y) => !taken.has(y))!;
+      }
+      taken.set(x, `${p.sounds[i].name} (${p.title})`);
+      o.slots.set(i, x);
+    }
+  }
+  return out;
+}
+
+/** what of a selection fits the user slots: the packs with slots of their own first (a sound whose slot another one
+ *  already takes is left out), then the others' sounds in the free slots, in pack order -> the picks that fit and the
+ *  sounds left out ({ pack, sound }) */
+export function fitPicks(picks: PackPick[], n = USER_SLOTS): { picks: PackPick[]; left: Array<{ pack: Pack; sound: number }> } {
+  const ps = normPicks(picks).map((p) => ({ ...p, only: p.only ?? p.pack.sounds.map((_, i) => i) }));
+  const taken = new Set<number>(), keep = new Map<PackPick, number[]>(), left: Array<{ pack: Pack; sound: number }> = [];
+  for (const p of ps.filter((x) => ownSlots(x.pack, n))) {
+    const k: number[] = [];
+    for (const i of [...p.only].sort((a, b) => a - b)) {
+      const x = p.pack.slots![i];
+      if (taken.has(x)) left.push({ pack: p.pack, sound: i }); else { taken.add(x); k.push(i); }
+    }
+    keep.set(p, k);
+  }
+  let free = n - taken.size;
+  for (const p of ps.filter((x) => !ownSlots(x.pack, n))) {
+    const k: number[] = [];
+    for (const i of [...p.only].sort((a, b) => a - b)) { if (free > 0) { k.push(i); free--; } else left.push({ pack: p.pack, sound: i }); }
+    keep.set(p, k);
+  }
+  return { picks: ps.map((p) => ({ ...p, only: keep.get(p)! })).filter((p) => p.only.length), left };
+}
+
 /** for each channel, the picked sounds made for it, by user slot (the first is the one used unless chosen otherwise) */
-export function channelChoices(picks: PackPick[]): ChannelChoice[] {
+export function channelChoices(picks: PackPick[], n = USER_SLOTS): ChannelChoice[] {
   const out = new Map<number, ChannelChoice>();
-  for (const p of normPicks(picks)) {
-    const plan = planPack(p.pack, { start: p.start, channels: true, only: p.only });
-    for (const c of plan.channels) {
-      const ch = out.get(c.channel) ?? { channel: c.channel, role: c.role, options: [] };
-      ch.options.push({ id: `${p.pack.name}:${c.sound}`, pack: p.pack, sound: c.sound, slot: c.slot, name: p.pack.sounds[c.sound].name });
-      out.set(c.channel, ch);
+  for (const { pick: p, slots } of placePicks(picks, n)) {
+    for (const c of p.pack.channels) {
+      const slot = slots.get(c.sound);
+      if (slot === undefined) continue;
+      const ch = out.get(c.channel - 1) ?? { channel: c.channel - 1, role: c.role, options: [] };
+      ch.options.push({ id: `${p.pack.name}:${c.sound}`, pack: p.pack, sound: c.sound, slot, name: p.pack.sounds[c.sound].name });
+      out.set(c.channel - 1, ch);
     }
   }
   for (const ch of out.values()) ch.options.sort((a, b) => a.slot - b.slot);
   return [...out.values()].sort((a, b) => a.channel - b.channel);
 }
 
-export function planPacks(picks: PackPick[], { channels = true, choose }: { channels?: boolean; choose?: Map<number, string | null> } = {}): PackPlan {
-  const plans = normPicks(picks).map((p) => ({ pack: p.pack, plan: planPack(p.pack, { start: p.start, channels: false, only: p.only }) }));
-  if (!plans.length) throw new PackError("no sounds picked");
-  const slots = new Map<number, string>();
+export function planPacks(picks: PackPick[], { channels = true, choose, slots: n = USER_SLOTS }: { channels?: boolean; choose?: Map<number, string | null>; slots?: number } = {}): PackPlan {
+  const placed = placePicks(picks, n);
+  if (!placed.length) throw new PackError("no sounds picked");
   const out: PackPlan = { slots: [], channels: [] };
-  for (const { pack, plan } of plans)
-    for (const x of plan.slots) {
-      const who = `${x.json.name} (${pack.title})`;
-      if (slots.has(x.slot)) throw new PackError(`USER ${x.slot + 1}: both ${slots.get(x.slot)} and ${who}: pick one, or start a pack elsewhere`);
-      slots.set(x.slot, who);
-      out.slots.push(x);
-    }
+  for (const { pick, slots } of placed)
+    for (const [sound, slot] of slots) out.slots.push({ slot, sound, json: pick.pack.sounds[sound] });
   if (channels)
-    for (const ch of channelChoices(picks)) {
+    for (const ch of channelChoices(picks, n)) {
       const want = choose?.has(ch.channel) ? choose.get(ch.channel) : ch.options[0].id;
       const o = want === null ? undefined : ch.options.find((x) => x.id === want) ?? ch.options[0];
       if (o) out.channels.push({ channel: ch.channel, slot: o.slot, sound: o.sound, role: ch.role });
@@ -188,9 +253,11 @@ export function matchSound(pack: Pack, i: number, q: string): boolean {
 export const overwritten = (plan: PackPlan, user: UserSlot[]): UserSlot[] =>
   plan.slots.flatMap((s) => user.filter((u) => u.slot === s.slot && u.used));
 
-/** the 32 user slots, as the FM-1 lists them (0x73, sixteen at a time) */
-export async function readUserSlots(fm1: Fm1): Promise<UserSlot[]> {
-  return [...await fm1.views.user(0, 16), ...await fm1.views.user(16, 16)];
+/** the user slots (32, or 64 on fm1 1.0), as the FM-1 lists them (0x73, sixteen at a time) */
+export async function readUserSlots(fm1: Fm1, n = USER_SLOTS): Promise<UserSlot[]> {
+  const out: UserSlot[] = [];
+  for (let first = 0; first < n; first += 16) out.push(...await fm1.views.user(first, Math.min(16, n - first)));
+  return out;
 }
 
 export class PackSendError extends Error {
@@ -222,7 +289,7 @@ export async function sendPack(fm1: Fm1, plan: PackPlan, { log = () => undefined
     step();
   }
   // the FM-1 keeps a sound in a slot only while stopped (else it says STOP FIRST): the names checked
-  const now = await readUserSlots(fm1);
+  const now = await readUserSlots(fm1, Math.max(USER_SLOTS, Math.ceil((Math.max(...plan.slots.map((s) => s.slot)) + 1) / 16) * 16));
   for (const s of plan.slots) {
     const u = now.find((x) => x.slot === s.slot);
     if (!u?.used || (s.json.name.trim() && u.name.trim() !== deviceName(s.json.name).trim()))
