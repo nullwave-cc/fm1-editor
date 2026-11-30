@@ -208,7 +208,9 @@ describe("the soundbank in the new layout", () => {
     expect(got.skipped).toEqual([]);
     for (const { n, raw } of V1) {
       const old = parsePackJson(raw), now = got.packs.find((p) => p.pack.name === n)!.pack;
-      expect(now.sounds.map(bytes), n).toEqual(old.sounds.map(bytes));
+      // (the same sounds; only TRIM, id 133, may have moved since: the levels are set in the soundbank)
+      const noTrim = (j: PresetJson) => bytes({ ...j, params: Object.fromEntries(Object.entries(j.params).filter(([k]) => k !== "133")) });
+      expect(now.sounds.map(noTrim), n).toEqual(old.sounds.map(noTrim));
       expect(now.slots, n).toEqual(old.slots);
       expect(now.channels, n).toEqual(old.channels);
       expect(now.firstSlot, n).toBe(old.firstSlot);
