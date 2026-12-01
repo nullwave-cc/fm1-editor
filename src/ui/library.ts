@@ -5,8 +5,8 @@
 // in a user slot), and the sound packs (packs.ts). Everything that writes the FM-1's flash asks once first.
 import {
   ENGINES, KIND, F_DELETE, F_READ, F_WRITE, KINDS, makeBackup, NEVER_WRITE, parsePresetJson, parseSound, parseSyx, planRestore, presetFromPatch,
-  presetPath, presetToSound, readable, soundFileName, soundText, soundToPreset, titleOf,
-  type FileInfo, type PresetJson,
+  presetPath, presetToSound, readable, slotLabel, soundFileName, soundText, soundToPreset, titleOf,
+  type FileInfo, type PresetJson, type SlotPack, type UserSlot,
 } from "../protocol";
 import { confirmWrite, download, h, pickFiles, size } from "./dom";
 import type { Editor } from "./editor";
@@ -23,12 +23,15 @@ export function library(ed: Editor): HTMLElement {
   const only = h("input", { type: "checkbox", checked: true, id: "only-changed" });
   const store = h("input", { type: "checkbox", id: "store-slot" });
   const slot = h("select", { "aria-label": "User slot", id: "slot" });
-  /** the user slots this FM-1 has (32, or 64 on fm1 1.0), the one picked kept when it still is one */
+  /** the user slots this FM-1 has (32, or 64 on fm1 1.0), the one picked kept when it still is one; with what each
+   *  holds now and its pack, once read */
+  let slotsShown: { user: UserSlot[]; packs: Map<number, SlotPack> } | null = null;
   const slotOptions = () => {
     const was = slot.value, n = ed.userSlots;
-    if (slot.options.length === n) return;
-    slot.replaceChildren(...Array.from({ length: n }, (_, i) => h("option", { value: i }, `USER ${i + 1}`)));
-    if (Number(was) < n) slot.value = was;
+    const label = (i: number) => { const u = slotsShown?.user.find((x) => x.slot === i); return u ? slotLabel(u, slotsShown!.packs.get(i)) : `USER ${i + 1}`; };
+    if (slot.options.length !== n) slot.replaceChildren(...Array.from({ length: n }, (_, i) => h("option", { value: i }, label(i))));
+    else for (const o of slot.options) o.textContent = label(Number(o.value));
+    slot.value = was !== "" && Number(was) < n ? was : "0";
   };
   slotOptions();
 
@@ -158,16 +161,27 @@ export function library(ed: Editor): HTMLElement {
   const fm1Presets = h("div", { class: "fm1presets" });
   const packList = packs(ed);
   const factoryList = factory(ed);
-  let presEngine: number | null = null, userFirst = 0, presFor = "";
+  let presEngine: number | null = null, userFirst = 0, presFor = "", userOf = "";
   const drawPresets = async (force = false) => {
     if (!ed.fm1 || !ed.views) return;
     const eng = presEngine ?? ed.fm?.channels[ed.channel].engine ?? 0;
     if (userFirst >= ed.userSlots) userFirst = 0;
-    const key = `${eng}:${userFirst}:${ed.channel}:${ed.userSlots}`;
+    const key = `${eng}:${userFirst}:${ed.channel}:${ed.userSlots}:${userOf}`;
     if (!force && key === presFor) return;
     presFor = key;
     try {
-      const [fac, user] = await Promise.all([ed.factory(eng), ed.fm1.views.user(userFirst, 16)]);
+      const [fac, info] = await Promise.all([ed.factory(eng), ed.slotInfo()]);
+      slotsShown = info;
+      slotOptions();
+      // by pack: every slot holding that pack's sounds (or none of the packs'), on one page
+      const titles = [...new Map([...info.packs.values()].map((p) => [p.pack, p.title])).entries()];
+      if (userOf && userOf !== "none" && !titles.some(([n]) => n === userOf)) userOf = "";
+      const user = userOf ? info.user.filter((u) => u.used && (userOf === "none" ? !info.packs.has(u.slot) : info.packs.get(u.slot)?.pack === userOf))
+        : info.user.filter((u) => u.slot >= userFirst && u.slot < userFirst + 16);
+      const ofSel = h("select", { "aria-label": "Pack", "data-testid": "user-filter" }, h("option", { value: "" }, "Every slot"),
+        ...titles.map(([n, t]) => h("option", { value: n }, t)), h("option", { value: "none" }, "Not from a pack"));
+      ofSel.value = userOf;
+      ofSel.addEventListener("change", () => { userOf = ofSel.value; drawPresets(); });
       const engSel = h("select", { "aria-label": "Engine", "data-testid": "preset-engine" }, ...ENGINES.map((n, i) => h("option", { value: i }, n)));
       engSel.value = String(eng);
       engSel.addEventListener("change", () => { presEngine = Number(engSel.value); drawPresets(); });
@@ -180,9 +194,11 @@ export function library(ed: Editor): HTMLElement {
           h("td", { class: "name" }, p.name), h("td", { class: "m kindcol" }, ENGINES[eng]), h("td", { class: "num size" }, `#${p.index + 1}`),
           h("td", { class: "acts" }, h("div", { class: "row" }, load(KIND.FACTORY, eng, p.index))))))),
         h("h3", {}, "On the FM-1: user slots"),
-        h("div", { class: "groups" }, ...Array.from({ length: Math.ceil(ed.userSlots / 16) }, (_, k) => k * 16).map((f) => h("button", { type: "button", "aria-selected": String(f === userFirst), onclick: () => { userFirst = f; drawPresets(); } }, `USER ${f + 1}–${f + 16}`))),
-        h("table", { class: "tbl" }, h("tbody", {}, ...user.map((u) => h("tr", { "data-user": u.slot },
-          h("td", { class: "name" }, `USER ${u.slot + 1}${u.used ? ` · ${u.name}` : ""}`), h("td", { class: "m kindcol" }, u.used && u.engine !== null ? ENGINES[u.engine] ?? "" : ""),
+        h("div", { class: "row" }, h("label", { class: "opt" }, "Pack", ofSel),
+          userOf ? h("span", { class: "hint" }, `${user.length} slot${user.length === 1 ? "" : "s"}`) : ""),
+        userOf ? "" : h("div", { class: "groups" }, ...Array.from({ length: Math.ceil(ed.userSlots / 16) }, (_, k) => k * 16).map((f) => h("button", { type: "button", "aria-selected": String(f === userFirst), onclick: () => { userFirst = f; drawPresets(); } }, `USER ${f + 1}–${f + 16}`))),
+        h("table", { class: "tbl" }, h("tbody", {}, ...user.map((u) => h("tr", { "data-user": u.slot, "data-pack": info.packs.get(u.slot)?.pack ?? "" },
+          h("td", { class: "name" }, slotLabel(u), info.packs.has(u.slot) ? h("span", { class: "of" }, slotLabel(u, info.packs.get(u.slot)).slice(slotLabel(u).length)) : ""), h("td", { class: "m kindcol" }, u.used && u.engine !== null ? ENGINES[u.engine] ?? "" : ""),
           h("td", { class: "num size" }, u.used ? "" : "empty"),
           h("td", { class: "acts" }, u.used ? h("div", { class: "row" }, load(KIND.USER, u.engine ?? 0, u.slot)) : ""))))));
     } catch (e) { presFor = ""; ed.fail("reading the presets", e); }

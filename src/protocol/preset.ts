@@ -6,6 +6,8 @@
 //   0 magic "NWPR" | 4 version 1 | 5 engine | 6 flags (bit 0 play on the selected channel, bit 1 keep in user slot)
 //   7 slot 0..63 (0..31 before fm1 1.0) | 8 name length 0..16 | 9 the name, 16 bytes padded with 0 | 25 N | 26 N x (u16 id, i16 value)
 //   26+4N has FM6 patch (1/0) | 27+4N the patch, 96 bytes
+//   then, with flags bit 2 (fm1 1.0 rc4 on: user slot list version 2): the pack the sound comes from, its length 1..16
+//   and its name (upper case, digits, space, - . '); a firmware before it reads nothing after the patch
 // A value goes by its id, never by its place: an id a firmware does not know is skipped, one left out keeps the
 // engine preset's value, and a later version only adds fields after these.
 import { ascii, i16, Reader, u16 } from "./bytes";
@@ -18,7 +20,10 @@ export const PRESET_MAX = 640;           // the FM-1's buffer for a preset write
 export const NAME_MAX = 16;
 export const FM6_BYTES = 96;
 export const USER_SLOTS = 32;           // (a firmware that says nothing: 0.1.x; fm1 1.0 says user_slots=64: USER_SLOTS_MAX)
-export const FLAG_PLAY = 1, FLAG_STORE = 2;
+export const FLAG_PLAY = 1, FLAG_STORE = 2, FLAG_PACK = 4;
+/** a pack's name as the FM-1 keeps it with a user slot: upper case; letters, digits, space and - . ' (the rest
+ *  dropped), 16 at most; "" none */
+export const packName = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9 \-.']/g, "").replace(/\s+/g, " ").trim().slice(0, NAME_MAX).trim();
 
 export interface DevicePreset {
   version: number;
@@ -28,6 +33,8 @@ export interface DevicePreset {
   name: string;
   values: Array<[id: number, value: number]>;
   fm6: Uint8Array | null;
+  /** the pack it comes from (flags bit 2): written after the patch */
+  pack?: string;
 }
 
 export class PresetError extends Error {}
@@ -50,6 +57,11 @@ export function encodePreset(p: DevicePreset): Uint8Array {
     if (p.fm6.length !== FM6_BYTES) throw new PresetError(`an FM6 patch is ${FM6_BYTES} bytes`);
     out.push(1, ...p.fm6);
   } else out.push(0);
+  if (p.flags & FLAG_PACK) {
+    const pk = ascii(packName(p.pack ?? ""));
+    if (!pk.length) throw new PresetError("flags say a pack follows, but it has no name");
+    out.push(pk.length, ...pk);
+  }
   if (out.length > PRESET_MAX) throw new PresetError(`a preset is ${PRESET_MAX} bytes at most`);
   return Uint8Array.from(out);
 }
@@ -69,7 +81,9 @@ export function decodePreset(b: Uint8Array): DevicePreset {
   for (let k = 0; k < n; k++) { const id = r.u16(); values.push([id, r.i16()]); }
   const has = r.left ? r.u8() : 0;
   const fm6 = has === 1 && r.left >= FM6_BYTES ? r.bytes(FM6_BYTES) : null;
-  return { version, engine, flags, slot, name, values, fm6 };
+  const out: DevicePreset = { version, engine, flags, slot, name, values, fm6 };
+  if (flags & FLAG_PACK && r.left >= 1) { const l = Math.min(r.u8(), NAME_MAX, r.left); if (l) out.pack = String.fromCharCode(...r.bytes(l)); }
+  return out;
 }
 
 // ---------------------------------------------------------------- the JSON library

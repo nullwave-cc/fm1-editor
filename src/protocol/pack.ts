@@ -104,7 +104,7 @@ export function packToJson(p: Pack): string {
     sounds: p.slots ? p.sounds.map((s, i) => ({ ...s, slot: p.slots![i] + 1 })) : p.sounds }, null, 2) + "\n";
 }
 
-export interface PlanSlot { slot: number; sound: number; json: PresetJson }          // slot 0..63
+export interface PlanSlot { slot: number; sound: number; json: PresetJson; pack?: string }   // slot 0..63; pack: its title, kept with the slot (fm1 1.0 rc4 on)
 export interface PlanChannel { channel: number; slot: number; sound: number; role: string }   // channel 0..5
 export interface PackPlan { slots: PlanSlot[]; channels: PlanChannel[] }
 
@@ -120,7 +120,7 @@ export function planPack(p: Pack, { start = p.firstSlot, channels = true, only, 
     throw new PackError(`${p.sounds.length} sounds don't fit from USER ${start}: USER ${n - p.sounds.length + 1} at most`);
   const pick = only === undefined ? null : new Set(only);
   const slotOf = (i: number) => (own ? own[i] : start - 1 + i);
-  const slots = p.sounds.map((json, sound) => ({ slot: slotOf(sound), sound, json })).filter((s) => !pick || pick.has(s.sound));
+  const slots = p.sounds.map((json, sound) => ({ slot: slotOf(sound), sound, json, pack: p.title })).filter((s) => !pick || pick.has(s.sound));
   if (!slots.length) throw new PackError("no sounds picked");
   return {
     slots,
@@ -231,7 +231,7 @@ export function planPacks(picks: PackPick[], { channels = true, choose, slots: n
   if (!placed.length) throw new PackError("no sounds picked");
   const out: PackPlan = { slots: [], channels: [] };
   for (const { pick, slots } of placed)
-    for (const [sound, slot] of slots) out.slots.push({ slot, sound, json: pick.pack.sounds[sound] });
+    for (const [sound, slot] of slots) out.slots.push({ slot, sound, json: pick.pack.sounds[sound], pack: pick.pack.title });
   if (channels)
     for (const ch of channelChoices(picks, n)) {
       const want = choose?.has(ch.channel) ? choose.get(ch.channel) : ch.options[0].id;
@@ -283,7 +283,7 @@ export async function sendPack(fm1: Fm1, plan: PackPlan, { log = () => undefined
   log(`remembered channel ${st.channel + 1}'s sound (${kept.name || "unnamed"})`);
   progress(0, total);
   for (const s of plan.slots) {
-    try { await fm1.sendPreset(s.json, { store: true, slot: s.slot }); }
+    try { await fm1.sendPreset(s.json, { store: true, slot: s.slot, pack: s.pack }); }
     catch (e) { throw new PackSendError(s.slot, `stopped at USER ${s.slot + 1} (${s.json.name}): ${(e as Error).message}`); }
     log(`USER ${s.slot + 1}: ${s.json.name}`);
     step();
@@ -295,7 +295,7 @@ export async function sendPack(fm1: Fm1, plan: PackPlan, { log = () => undefined
     if (!u?.used || (s.json.name.trim() && u.name.trim() !== deviceName(s.json.name).trim()))
       throw new PackSendError(s.slot, `stopped at USER ${s.slot + 1}: the FM-1 did not keep ${s.json.name} (was it started meanwhile?)`);
   }
-  try { await fm1.sendPreset(kept, { store: false }); }
+  try { await fm1.sendPreset(kept, { store: false, pack: kept.pack }); }
   catch (e) { throw new PackSendError(null, `putting channel ${st.channel + 1}'s sound back: ${(e as Error).message}`); }
   log(`channel ${st.channel + 1}'s sound back`);
   step();

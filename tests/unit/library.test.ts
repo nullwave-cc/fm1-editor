@@ -113,6 +113,20 @@ describe("the user presets in a restore: 32 slots (fm1 0.1.x) and 64 (fm1 1.0)",
     expect((await planRestore(await zipOf(20480), [file(20480)], false, none)).send[0].data.length).toBe(20480);
     const old = await planRestore(await zipOf(20480), [file(8192)], false, none);
     expect(old.send).toHaveLength(0);
-    expect(old.skip[0].why).toMatch(/64 slots: this FM-1 keeps 32/);
+    expect(old.skip[0].why).toMatch(/64 slots: this FM-1 keeps 32 slots/);
+  });
+  it("from rc4 (24 KiB, the packs too): a 20 or 8 KiB backup fills what it has, no packs; a 24 KiB one is skipped on older", async () => {
+    for (const n of [8192, 20480]) {
+      const d = (await planRestore(await zipOf(n), [file(24576)], false, none)).send[0].data;
+      expect(d.length).toBe(24576);
+      expect([...d.subarray(0, n)]).toEqual(Array.from({ length: n }, (_, i) => i & 0x7f));
+      expect(d.subarray(n).every((x) => x === 0xff)).toBe(true);          // (the packs' sector erased: none)
+    }
+    expect((await planRestore(await zipOf(24576), [file(24576)], false, none)).send[0].data.length).toBe(24576);
+    for (const room of [20480, 8192]) {
+      const p = await planRestore(await zipOf(24576), [file(room)], false, none);
+      expect(p.send).toHaveLength(0);
+      expect(p.skip[0].why).toMatch(/64 slots and their packs: this FM-1 keeps (64|32) slots \(/);
+    }
   });
 });

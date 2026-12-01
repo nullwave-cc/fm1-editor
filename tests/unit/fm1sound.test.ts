@@ -211,10 +211,12 @@ describe("the soundbank in the new layout", () => {
       // (the same sounds; only TRIM, id 133, may have moved since: the levels are set in the soundbank)
       const noTrim = (j: PresetJson) => bytes({ ...j, params: Object.fromEntries(Object.entries(j.params).filter(([k]) => k !== "133")) });
       expect(now.sounds.map(noTrim), n).toEqual(old.sounds.map(noTrim));
-      // (since soundbank 1.5.0 Rainlight has its own slots, USER 31-40, for fm1 1.0's 64: before, none)
-      expect(now.slots, n).toEqual(n === "rainlight" ? Array.from({ length: 10 }, (_, k) => 30 + k) : old.slots);
+      // (since soundbank 1.5.0 each pack has a block of ten user slots, in pack order: Ochre USER 1-10, Gunmetal
+      // 11-20, Parallax 21-30, Rainlight 31-40, for fm1 1.0's 64; before, three packs shared 1-30 by type)
+      const base = 10 * ["ochre", "gunmetal", "parallax", "rainlight"].indexOf(n);
+      expect(now.slots, n).toEqual(Array.from({ length: 10 }, (_, k) => base + k));
       expect(now.channels, n).toEqual(old.channels);
-      expect(now.firstSlot, n).toBe(n === "rainlight" ? 31 : old.firstSlot);
+      expect(now.firstSlot, n).toBe(base + 1);
     }
   });
 });

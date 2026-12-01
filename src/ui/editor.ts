@@ -5,17 +5,21 @@
 // draw from it and call it; it never touches the DOM.
 import {
   CHANNELS, CHF, ENGINES, MOD_LEVEL_MATRIX, USER_SLOTS, STATE_MUTE_SOLO, toggleBit, MOD_SLOTS, slotIds, FileError, sendPack, type PackPlan, Fm1, focusTitle, GROUPS, HELLO_REASON, ID_ENGINE, ID_SHAPE_NOW, ID_WAVEFORM, LinkError, NAV,
+  readUserSlots, slotPacks, slotRecord, fingerprint, soundKey, USER_PRESETS, type Pack, type PlanSlot, type SlotPack, type UserSlot,
   type Capability, type FactoryPreset, type FileInfo, type HelloFocus, type Nav, type Param, type PresetJson, type State, ViewError, ParamError, type Views,
 } from "../protocol";
 import { accesses, find, wireOf, type Accesses } from "../transport/connect";
 import type { PortPair } from "../transport/ports";
 import type { Offered } from "../lib/versions";
 import { updateText } from "./update";
-import { loadPresets, loadSettings, newId, savePresets, saveSettings, type LibPreset, type Settings } from "./store";
+import { readSoundbank } from "./packs";
+import { loadPresets, loadPrints, loadSettings, newId, savePresets, savePrints, saveSettings, type LibPreset, type Settings } from "./store";
 
 export type Topic = "state" | "conn" | "params" | "values" | "channel" | "focus" | "files" | "library" | "log" | "tab" | "settings" | "versions" | "presets";
 export type Tab = "sound" | "pattern" | "song" | "library" | "settings";
 export interface LogLine { at: Date; text: string; err: boolean }
+/** the user slots as the FM-1 lists them, and which of them hold a soundbank pack's sound */
+export interface SlotInfo { user: UserSlot[]; packs: Map<number, SlotPack> }
 
 export const SET_EVERY_MS = 33;
 export const GLOBAL_ID = 0xf000, ID_CLOCK = 0xf020;
@@ -49,6 +53,8 @@ export class Editor {
   /** the FM-1's state (0x70), kept current by its pushes */
   fm: State | null = null;
   private factoryLists = new Map<number, FactoryPreset[]>();
+  private sb: ReturnType<typeof readSoundbank> | null = null;
+  private slotsRead: Promise<SlotInfo> | null = null;
 
   files: FileInfo[] = [];
   library: LibPreset[] = loadPresets();
@@ -236,6 +242,7 @@ export class Editor {
     this.views = false;
     this.fm = null;
     this.factoryLists.clear();
+    this.slotsRead = null;
     this.emit("state");
     if (this.state !== "lost") this.state = "off";
     this.emit("conn");
@@ -516,6 +523,7 @@ export class Editor {
     } finally {
       this.quietUntil = Date.now() + 600;
     }
+    if (store) { this.slotsRead = null; this.emit("presets"); }
     this.log(store ? `sent ${j.name || "the preset"} to channel ${this.channel + 1}, and asked to keep it in USER ${slot + 1} (the FM-1's screen says whether it could: only while stopped)`
       : `playing ${j.name || "the preset"} on channel ${this.channel + 1}`);
     await this.reloadParams();
@@ -531,13 +539,64 @@ export class Editor {
     this.quietUntil = Infinity;
     try {
       await sendPack(this.fm1, plan, { log: (t) => this.log(`pack: ${t}`), progress });
+      await this.learnPrints(plan.slots).catch(() => undefined);
     } finally {
       this.quietUntil = Date.now() + 600;
+      this.slotsRead = null;
       this.emit("presets");
     }
     await this.reloadParams();
     if (this.canFollow) await this.sendFocus();
     await this.readName().catch(() => undefined);
+  }
+
+  // ------------------------------------------------------ the packs in the user slots
+  /** the soundbank's FM-1 packs (packs.ts readSoundbank), read once; fresh: read again */
+  soundbank(fresh = false): ReturnType<typeof readSoundbank> {
+    if (fresh || !this.sb) this.sb = readSoundbank();
+    const got = this.sb;
+    got.catch(() => { if (this.sb === got) this.sb = null; });
+    return got;
+  }
+  /** the firmware the learned records are kept under */
+  private get firmwareKey(): string { return this.cap ? `${this.cap.name} ${this.cap.appVersion}` : ""; }
+  /** the "user-presets" file, whole (20 KiB on fm1 1.0) */
+  private async userPresets(): Promise<Uint8Array | null> {
+    if (!this.fm1) return null;
+    const f = this.files.find((x) => x.name === USER_PRESETS) ?? (await this.fm1.listFiles()).find((x) => x.name === USER_PRESETS);
+    return f ? this.fm1.files.read(f.index) : null;
+  }
+  /** after a pack's sounds went into their slots: the record each left there, kept for this firmware */
+  private async learnPrints(slots: PlanSlot[]): Promise<void> {
+    const file = await this.userPresets();
+    if (!file || !this.firmwareKey) return;
+    const add: Record<string, string> = {};
+    for (const s of slots) { const r = slotRecord(file, s.slot); if (r) add[soundKey(s.json)] = fingerprint(r); }
+    savePrints(this.firmwareKey, add);
+  }
+  /** the user slots and the soundbank pack each one's sound is from (read once, again after a send; fresh: now) */
+  slotInfo(fresh = false): Promise<SlotInfo> {
+    if (!this.fm1 || !this.views) return Promise.resolve({ user: [], packs: new Map() });
+    if (fresh || !this.slotsRead) {
+      const got = this.readSlotInfo();
+      got.catch(() => { if (this.slotsRead === got) this.slotsRead = null; });
+      this.slotsRead = got;
+    }
+    return this.slotsRead;
+  }
+  private async readSlotInfo(): Promise<SlotInfo> {
+    const user = await readUserSlots(this.fm1!, this.userSlots);
+    let packs: Pack[] = [];
+    try { packs = (await this.soundbank()).packs.map((p) => p.pack); } catch { /* offline: no pack names */ }
+    let map = slotPacks(user, packs, {});
+    const prints = loadPrints(this.firmwareKey);
+    // (the FM-1 names each slot's pack itself from rc4: its bytes read only to tell an edit, when a record is known)
+    if (map.size && (user.every((u) => u.pack === undefined) || Object.keys(prints).length)) {
+      // (a slot named as a pack's sound: its bytes tell the pack's sound from an edit)
+      const file = await this.userPresets().catch(() => null);
+      map = slotPacks(user, packs, prints, file);
+    }
+    return { user, packs: map };
   }
 
   /** the selected channel's sound, read as a preset, kept in the library */

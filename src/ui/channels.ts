@@ -4,7 +4,7 @@
 // FOCUS, so the FM-1's keys play what the editor shows. From 0x70 STATE: the engine, the sound's name, the level,
 // muted and soloed (set here too with firmware that takes them: STATE ops 7, 8), the pattern and the voices sounding. The selected strip has a preset picker (0x73): the engine's
 // factory sounds and the user slots in use, loaded as PRESETS on the FM-1 does, also while it plays.
-import { CHANNELS, CHF, ENGINES, KIND, readUserSlots } from "../protocol";
+import { CHANNELS, CHF, ENGINES, KIND, slotLabel } from "../protocol";
 import { FACTORY } from "../lib/factory";
 import { h } from "./dom";
 import { runs } from "./needs";
@@ -61,12 +61,12 @@ export function channels(ed: Editor): HTMLElement {
     if (key !== pickFor) {
       pickFor = key;
       try {
-        const [fac, user] = await Promise.all([ed.factory(c.engine), readUserSlots(ed.fm1, ed.userSlots)]);
+        const [fac, { user, packs }] = await Promise.all([ed.factory(c.engine), ed.slotInfo()]);
         if (pickFor !== key) return;
         const used = user.filter((u) => u.used);
         pick.replaceChildren(h("option", { value: "", disabled: true }, "Preset…"),
           h("optgroup", { label: "Factory" }, ...fac.map((p) => h("option", { value: `${KIND.FACTORY}:${c.engine}:${p.index}` }, p.name))),
-          ...(used.length ? [h("optgroup", { label: "User" }, ...used.map((u) => h("option", { value: `${KIND.USER}:${u.engine ?? 0}:${u.slot}` }, `U${u.slot + 1} ${u.name}`)))] : []));
+          ...(used.length ? [h("optgroup", { label: "User" }, ...used.map((u) => h("option", { value: `${KIND.USER}:${u.engine ?? 0}:${u.slot}` }, slotLabel(u, packs.get(u.slot), true))))] : []));
       } catch (e) { pickFor = ""; ed.fail("reading the presets", e); return; }
     }
     pick.value = `${KIND.FACTORY}:${c.engine}:${c.preset}`;
@@ -124,7 +124,7 @@ export function channels(ed: Editor): HTMLElement {
     note.classList.toggle("warn", !!ed.fm1 && (ed.others > 0 || !!told));
     fillPicker();
   };
-  ed.on((t) => { if (t === "channel" || t === "conn" || t === "settings" || t === "params" || t === "state") draw(); });
+  ed.on((t) => { if (t === "presets") pickFor = ""; if (t === "channel" || t === "presets" || t === "conn" || t === "settings" || t === "params" || t === "state") draw(); });
   // M and S: the selected channel's mute and solo, from anywhere but a field being typed in
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !ed.canMuteSolo) return;

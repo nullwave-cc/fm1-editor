@@ -2,9 +2,9 @@
 // Copyright (C) 2026 nullwave contributors
 // What the editor keeps in this browser: its settings and the preset library (JSON presets, as the fm1 repo's
 // presets/ folder keeps them). Nothing here is needed to work: a private window starts empty.
-import { parsePresetJson, type PresetJson } from "../protocol";
+import { parsePresetJson, type PresetJson, type Prints } from "../protocol";
 
-const KEY = { settings: "nullwave-editor-settings", presets: "nullwave-editor-presets" };
+const KEY = { settings: "nullwave-editor-settings", presets: "nullwave-editor-presets", prints: "nullwave-editor-pack-prints" };
 
 export interface Settings { follow: boolean; everyPort: boolean }
 const DEFAULTS: Settings = { follow: true, everyPort: false };
@@ -27,3 +27,14 @@ export function loadPresets(): LibPreset[] {
 }
 export const savePresets = (list: LibPreset[]): void => write(KEY.presets, list);
 export const newId = (): string => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+
+/** the records pack sounds left in user slots (slotpacks.ts), by firmware ("nullwave 1.0.0-rc3") */
+const allPrints = (): Record<string, Prints> => {
+  try { const v = JSON.parse(localStorage.getItem(KEY.prints) || "{}"); return v && typeof v === "object" ? v as Record<string, Prints> : {}; } catch { return {}; }
+};
+export const loadPrints = (firmware: string): Prints => allPrints()[firmware] ?? {};
+export function savePrints(firmware: string, add: Prints): void {
+  const all = allPrints();
+  all[firmware] = { ...(all[firmware] ?? {}), ...add };
+  write(KEY.prints, all);
+}

@@ -216,15 +216,17 @@ export function decodeSongAnswer(body: Uint8Array): Song {
 
 // ------------------------------------------------------------- 0x73 PRESETS
 export interface FactoryPreset { index: number; name: string }
-export interface UserSlot { slot: number; used: boolean; engine: number | null; name: string }
+/** pack: the pack the slot's sound comes from, as the FM-1 keeps it ("" none; undefined: a firmware that keeps none,
+ *  before the user list's version 2) */
+export interface UserSlot { slot: number; used: boolean; engine: number | null; name: string; pack?: string }
 export interface Loaded { channel: number; engine: number; preset: number; name: string }
 export const USER_PAGE = 16;
 export const KIND = { FACTORY: 0, USER: 1 } as const;
 
 export const encodeFactory = (engine: number): number[] => [VIEWS_VERSION, 0, ...u8(engine)];
-export function encodeUser(first: number, count = USER_PAGE): number[] {
+export function encodeUser(first: number, count = USER_PAGE, version = VIEWS_VERSION): number[] {
   if (first < 0 || first > 63 || count < 1 || count > USER_PAGE) throw new RangeError("user slots: first 0..63, 16 at most");   // (0..31 before fm1 1.0: the FM-1 says out of range)
-  return [VIEWS_VERSION, 1, first, count];
+  return [version, 1, first, count];
 }
 export const encodeLoad = (channel: number, kind: number, engine: number, index: number): number[] =>
   [VIEWS_VERSION, 2, channel, kind, engine, index];
@@ -251,7 +253,11 @@ export function decodeUser(body: Uint8Array): UserSlot[] {
   if (a.status) throw new ViewError(a.status, "user slots");
   a.r.u8();
   const n = a.r.u8(), out: UserSlot[] = [];
-  for (let k = 0; k < n; k++) { const slot = a.r.u8(), used = a.r.u8() === 1, e = a.r.u8(); out.push({ slot, used, engine: ff(e), name: name16(a.r) }); }
+  for (let k = 0; k < n; k++) {
+    const slot = a.r.u8(), used = a.r.u8() === 1, e = a.r.u8(), u: UserSlot = { slot, used, engine: ff(e), name: name16(a.r) };
+    if (a.version >= 2) u.pack = name16(a.r);      // (version 2: the slot's pack, 16)
+    out.push(u);
+  }
   return out;
 }
 export function decodeLoaded(body: Uint8Array): Loaded {
@@ -315,7 +321,7 @@ export class Views {
   async song(): Promise<Song> { return decodeSongAnswer(await this.req(CMD.SONG, encodeSong())); }
   async writeSong(song: Pick<Song, "end" | "steps">): Promise<Song> { return decodeSongAnswer(await this.req(CMD.SONG, encodeSongWrite(song))); }
   async factory(engine: number): Promise<FactoryPreset[]> { return decodeFactory(await this.req(CMD.PRESETS, encodeFactory(engine))).presets; }
-  async user(first: number, count = USER_PAGE): Promise<UserSlot[]> { return decodeUser(await this.req(CMD.PRESETS, encodeUser(first, count))); }
+  async user(first: number, count = USER_PAGE): Promise<UserSlot[]> { return decodeUser(await this.req(CMD.PRESETS, encodeUser(first, count, this.ver[CMD.PRESETS] ?? 1))); }
   async load(channel: number, kind: number, engine: number, index: number): Promise<Loaded> {
     return decodeLoaded(await this.req(CMD.PRESETS, encodeLoad(channel, kind, engine, index)));
   }

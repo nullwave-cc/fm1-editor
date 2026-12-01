@@ -5,8 +5,8 @@
 // sounds ticked in it, goes into the FM-1's user slots (each in its own slot) and, if asked, onto channels 1-6.
 import {
   CATEGORIES, CHANNELS, channelChoices, fitPicks, ownSlots, placePicks, matchSound, slotOfSound, overwritten, packFromStandard, packFromZip, packToZip, parseFm1PackJson,
-  parsePackJson, parseSound, parseSyx, planPack, planPacks, presetFromPatch, readUserSlots, soundFileName, soundsByCategory, soundToPreset, TR,
-  type ChannelChoice, type Pack, type PackPick, type PackPlan,
+  parsePackJson, parseSound, parseSyx, planPack, planPacks, presetFromPatch, readUserSlots, slotLabel as userSlotLabel, soundFileName, soundsByCategory, soundToPreset, TR,
+  type ChannelChoice, type Pack, type PackPick, type PackPlan, type SlotPack, type UserSlot,
 } from "../protocol";
 import { confirmWrite, download, h, pickFiles } from "./dom";
 import type { Editor } from "./editor";
@@ -115,7 +115,7 @@ export function packs(ed: Editor): HTMLElement {
     state = "loading"; note = "";
     render();
     try {
-      const got = await readSoundbank();
+      const got = await ed.soundbank();
       for (const p of [...got.packs].sort((a, b) => a.pack.firstSlot - b.pack.firstSlot)) add(p.pack, p.raw, "soundbank");
       if (got.skipped.length) note = `Left out: ${got.skipped.join(", ")}.`;
       if (!got.packs.length && !got.skipped.length) note = "The soundbank lists no FM-1 packs.";
@@ -154,9 +154,9 @@ export function packs(ed: Editor): HTMLElement {
   };
 
   /** chosen: the channels are chosen below the text (this many left as they are), null: as the plan has them */
-  const confirmText = (what: string, plan: PackPlan, held: Array<{ slot: number; name: string }>, chosen: number | null = null): string => {
+  const confirmText = (what: string, plan: PackPlan, held: UserSlot[], of: Map<number, SlotPack>, chosen: number | null = null): string => {
     const parts = [`${what} go into ${slotList(plan.slots.map((x) => x.slot))}, in the FM-1's flash.`];
-    parts.push(held.length ? `Holding something now, and replaced: ${held.map((u) => `USER ${u.slot + 1} ${u.name}`).join(", ")}.` : "Those slots are empty now.");
+    parts.push(held.length ? `Holding something now, and replaced: ${held.map((u) => userSlotLabel(u, of.get(u.slot))).join(", ")}.` : "Those slots are empty now.");
     if (chosen !== null)
       parts.push(`Then each channel below loads the sound shown${chosen ? "; the other channels stay as they are" : ""}.`);
     else if (plan.channels.length) {
@@ -195,7 +195,7 @@ export function packs(ed: Editor): HTMLElement {
     try {
       const st = await fm1.views.state();
       if (st.transport & TR.PLAYING) { ed.log("the FM-1 is playing: stop it first, then send the pack", true); return; }
-      const held = overwritten(plan, await readUserSlots(fm1, ed.userSlots));
+      const now = await ed.slotInfo(true), held = overwritten(plan, now.user);
       // several packs: one choice a channel, the first sound made for it by user slot unless changed here
       const sel = new Map<number, HTMLSelectElement>();
       const extra = choices.length ? h("div", { class: "chplan", "data-testid": "channel-plan" }, ...choices.map((c) => {
@@ -204,7 +204,7 @@ export function packs(ed: Editor): HTMLElement {
         sel.set(c.channel, box);
         return h("label", { class: "opt" }, h("span", { class: "chn" }, `CH ${c.channel + 1} ${c.role}`), box);
       })) : undefined;
-      const text = confirmText(what, plan, held, choices.length ? CHANNELS - choices.length : null);
+      const text = confirmText(what, plan, held, now.packs, choices.length ? CHANNELS - choices.length : null);
       if (!(await confirmWrite(title, text, "Send to the FM-1", extra))) return;
       if (choices.length)
         plan = planPacks(picks, { channels: true, choose: new Map([...sel].map(([ch, box]) => [ch, box.value || null])), slots: ed.userSlots });

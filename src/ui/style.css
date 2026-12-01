@@ -404,6 +404,7 @@ dialog .row { margin-top: 20px; justify-content: flex-end; }
 .packs .search { appearance: none; background: none; border: 1px solid var(--edge); border-radius: 999px; height: 28px; padding: 0 14px; font: 13px var(--sans); color: var(--fg); min-width: min(320px, 100%); }
 .packs .search:focus-visible { border-color: var(--fg); outline: none; }
 .pack .of { color: var(--text); }
+.fm1presets .of { color: var(--dim); }
 dialog .chplan { display: grid; gap: 8px; margin-top: 14px; }
 dialog .chplan .opt { justify-content: space-between; }
 dialog .chplan .chn { font: 12px var(--mono); letter-spacing: .06em; color: var(--fg); }

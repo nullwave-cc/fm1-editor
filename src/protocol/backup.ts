@@ -15,8 +15,10 @@ export const MANIFEST = "fm1-companion.json";
 export const NEVER_WRITE = new Set(["factory-reset"]);
 
 /** the user presets file: 32 slots (8 KiB) on fm1 0.1.x, read only; 64 (20 KiB: five sectors, the last three holding
- *  15 slots each, their last 256 bytes erased) on fm1 1.0, read and written whole while stopped */
-export const USER_PRESETS = "user-presets", USER_PRESETS_OLD = 8192, USER_PRESETS_64 = 20480;
+ *  15 slots each, their last 256 bytes erased) on fm1 1.0 rc3, read and written whole while stopped; from rc4 a sixth
+ *  sector after them, each slot's pack (16 bytes a slot, a name or erased): 24 KiB */
+export const USER_PRESETS = "user-presets", USER_PRESETS_OLD = 8192, USER_PRESETS_64 = 20480, USER_PRESETS_PACKS = 24576;
+const SLOTS_IN: Record<number, string> = { [USER_PRESETS_OLD]: "32 slots", [USER_PRESETS_64]: "64 slots", [USER_PRESETS_PACKS]: "64 slots and their packs" };
 const padded = (d: Uint8Array, n: number): Uint8Array => { const b = new Uint8Array(n).fill(0xff); b.set(d); return b; };
 
 export interface Manifest {
@@ -67,10 +69,12 @@ export async function planRestore(bytes: Uint8Array, files: FileInfo[], onlyChan
     if (!writable(file)) { plan.skip.push({ name, why: "read only" }); continue; }
     let data = e.data;
     if (name === USER_PRESETS) {
-      // the user presets, read and written whole: 0.1.x's 32 slots (8 KiB) go into fm1 1.0's 64 (20 KiB) as the first
-      // two of its five sectors, the same layout; slots 33..64 left empty. Another size: refused by the FM-1, so skipped
-      if (data.length === USER_PRESETS_OLD && file.room === USER_PRESETS_64) data = padded(data, USER_PRESETS_64);
-      else if (data.length !== file.room) { plan.skip.push({ name, why: `user presets for ${data.length === USER_PRESETS_64 ? 64 : "another number of"} slots: this FM-1 keeps ${file.room === USER_PRESETS_OLD ? 32 : "another number of"} (copy the sounds over with the sound packs instead)` }); continue; }
+      // the user presets, read and written whole, the same layout in each: a smaller file goes in as the start of a
+      // bigger one (0.1.x's 32 slots as the first two sectors; slots 33..64 empty, no packs), the rest erased. A bigger
+      // one than this FM-1 keeps: refused by it, so skipped
+      const known = (n: number) => n in SLOTS_IN;
+      if (known(data.length) && known(file.room) && data.length < file.room) data = padded(data, file.room);
+      else if (data.length !== file.room) { plan.skip.push({ name, why: `user presets with ${SLOTS_IN[data.length] ?? `${data.length} bytes`}: this FM-1 keeps ${SLOTS_IN[file.room] ?? `${file.room} bytes`} (copy the sounds over with the sound packs instead)` }); continue; }
     }
     if (data.length > file.room) { plan.skip.push({ name, why: "bigger than the room the FM-1 has for it" }); continue; }
     const sent = data === e.data ? crc : crc32(data);

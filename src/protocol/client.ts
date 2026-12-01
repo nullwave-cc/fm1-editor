@@ -14,7 +14,7 @@ import { Follow } from "./follow";
 import { Link, type Wire } from "./link";
 import { Params } from "./params";
 import { Views } from "./views";
-import { decodePreset, deviceToJson, encodePreset, FLAG_PLAY, FLAG_STORE, jsonToDevice, type DevicePreset, type PresetJson } from "./preset";
+import { decodePreset, deviceToJson, encodePreset, FLAG_PACK, FLAG_PLAY, FLAG_STORE, jsonToDevice, packName, type DevicePreset, type PresetJson } from "./preset";
 
 export const PRESET_FILE = "preset";
 
@@ -62,9 +62,14 @@ export class Fm1 {
   async readPresetJson(tags: string[] = []): Promise<PresetJson> { return deviceToJson(await this.readPreset(), tags); }
 
   /** plays the preset on the selected channel; store: also keep it in user slot `slot` (FM-1 stopped; writes the flash) */
-  async sendPreset(j: PresetJson | DevicePreset, { store = false, slot = 0 } = {}): Promise<void> {
-    const flags = FLAG_PLAY | (store ? FLAG_STORE : 0);
-    const p = "format" in j ? jsonToDevice(j, { flags, slot }) : { ...j, flags, slot };
+  /** the FM-1 keeps the pack a user slot's sound comes from (user slot list version 2: fm1 1.0 rc4 on) */
+  get keepsPacks(): boolean { return (this.views.ver[CMD.PRESETS] ?? 1) >= 2; }
+  /** pack: the pack the sound comes from, sent when this FM-1 keeps it (else left out: an older one reads nothing
+   *  after the patch) */
+  async sendPreset(j: PresetJson | DevicePreset, { store = false, slot = 0, pack = "" } = {}): Promise<void> {
+    const pk = this.keepsPacks ? packName(pack) : "";
+    const flags = FLAG_PLAY | (store ? FLAG_STORE : 0) | (pk ? FLAG_PACK : 0);
+    const p = "format" in j ? { ...jsonToDevice(j, { flags, slot }), pack: pk } : { ...j, flags, slot, pack: pk };
     const f = await this.fileByName(PRESET_FILE);
     await this.files.write(f.index, encodePreset(p));
   }

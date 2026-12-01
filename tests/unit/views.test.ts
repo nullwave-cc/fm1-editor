@@ -127,6 +127,12 @@ describe("0x73 PRESETS", () => {
     expect(u).toHaveLength(16);
     expect(u[0]).toEqual({ slot: 0, used: false, engine: null, name: "" });
   });
+  it("version 2 (fm1 1.0 rc4): asked as 2, each slot with its pack", () => {
+    expect(encodeUser(16, 2, 2)).toEqual([2, 1, 16, 2]);
+    const nm = (t: string) => [...Array.from(t, (c) => c.charCodeAt(0)), ...new Array(16 - t.length).fill(0)];
+    const b = Uint8Array.from([2, 0, 1, 16, 2, 16, 1, 9, ...nm("CARAVAN"), ...nm("OCHRE"), 17, 1, 0, ...nm("MY BASS"), ...nm("")]);
+    expect(decodeUser(b)).toEqual([{ slot: 16, used: true, engine: 9, name: "CARAVAN", pack: "OCHRE" }, { slot: 17, used: true, engine: 0, name: "MY BASS", pack: "" }]);
+  });
   it("loads FM6's third, FM BASS; an empty slot is out of range", () => {
     expect(decodeLoaded(body("presets_load"))).toEqual({ channel: 0, engine: 1, preset: 2, name: "FM BASS" });
     expect(() => decodeLoaded(body("presets_load_empty"))).toThrow(ViewError);

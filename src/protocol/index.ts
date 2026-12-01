@@ -22,3 +22,4 @@ export * from "./dx7";
 export * from "./fm1params";
 export * from "./fm1sound";
 export * from "./fm1pack";
+export * from "./slotpacks";

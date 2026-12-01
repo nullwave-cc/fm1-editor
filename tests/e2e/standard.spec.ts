@@ -30,7 +30,7 @@ async function open(context: import("@playwright/test").BrowserContext): Promise
   return ed;
 }
 const logs = (ed: Page) => ed.evaluate(() => (window as unknown as Ed).nwEditor.logs.map((l) => l.text).join("\n"));
-/** a user slot (0..31) loaded on channel 1 and read back */
+/** a user slot (0..63) loaded on channel 1 and read back */
 const fromSlot = (ed: Page, slot: number) => ed.evaluate(async (s) => {
   const f = (window as unknown as Ed).nwEditor.fm1;
   await f.views.load(0, 1, 0, s);
@@ -70,8 +70,8 @@ test("the soundbank's Gunmetal, in the standard: its FM6 sounds and a SUPER soun
   await expect(pack.locator("tr[data-sound]")).toHaveCount(10);
   await pack.locator('[data-act="send-pack"]').click();
   await ed.getByRole("dialog").getByRole("button", { name: "Send to the FM-1" }).click();
-  await expect.poll(() => logs(ed), { timeout: 30_000 }).toMatch(/sent Gunmetal: USER 2, /);
-  const slot: Record<string, number> = { "SCREAM GROWL": 1, WARHEAD: 25, "VOLTAGE SCREAM": 7 };
+  await expect.poll(() => logs(ed), { timeout: 30_000 }).toMatch(/sent Gunmetal: USER 11–20, /);
+  const slot: Record<string, number> = { "SCREAM GROWL": 10, WARHEAD: 18, "VOLTAGE SCREAM": 12 };
   await check(ed, v1("gunmetal"), Object.keys(slot), (n) => slot[n]);
 });
 
