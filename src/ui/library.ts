@@ -1,258 +1,511 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 nullwave contributors
-// The Library tab: the FM-1's files by kind (download, upload, delete), everything backed up into one zip and put
-// back from one (only what changed), and the editor's preset library (JSON: import, export, send to the FM-1, keep
-// in a user slot), and the sound packs (packs.ts). Everything that writes the FM-1's flash asks once first.
+// The Library: one browser for every sound the editor knows. On the left where they come from (the FM-1's factory
+// sounds, the sound packs, my presets kept in this browser, the FM-1's user slots) and what they are for; in the
+// middle a search and one compact table, a page at a time so it fits the screen; on the right the selected sound and
+// what can be done with it (load it on the selected channel, keep it in a user slot, put it in a pack of mine or in
+// my presets, export it). The sound packs add their cards above the table: send one, send them all at once (each to
+// its own block of user slots), export one, or make a pack of my own (packs.ts PackStore). Shown without an FM-1 too:
+// the factory list the editor carries, the soundbank, my presets.
 import {
-  ENGINES, KIND, F_DELETE, F_READ, F_WRITE, KINDS, makeBackup, NEVER_WRITE, parsePresetJson, parseSound, parseSyx, planRestore, presetFromPatch,
-  presetPath, presetToSound, readable, slotLabel, soundFileName, soundText, soundToPreset, titleOf,
-  type FileInfo, type PresetJson, type SlotPack, type UserSlot,
+  CATEGORIES, CHANNELS, ENGINES, KIND, ownSlots, parsePresetJson, parseSound, parseSyx, presetFromPatch, presetPath, presetToSound, slotLabel,
+  soundFileName, soundText, soundToPreset, titleOf, type PresetJson, type SlotPack, type UserSlot,
 } from "../protocol";
-import { confirmWrite, download, h, pickFiles, size } from "./dom";
+import { DEFAULT_CHANNELS, FACTORY, FACTORY_FIRMWARE, factorySounds, type FactorySound } from "../lib/factory";
+import { confirmWrite, download, h } from "./dom";
 import type { Editor } from "./editor";
-import { factory } from "./factory";
-import { onboarding } from "./needs";
-import { packs } from "./packs";
+import { openers } from "./open";
+import { PackStore, type Shown } from "./packs";
+import type { LibPreset } from "./store";
+import { INSTALLER_URL } from "./update";
 
-const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "").replace(/^(\d{8})/, "$1-");
+type Src = "all" | "factory" | "packs" | "mine" | "user";
+const SOURCES: Array<[Src, string]> = [["all", "All sounds"], ["factory", "Factory"], ["packs", "Sound packs"], ["mine", "My presets"], ["user", "On the FM-1"]];
+const TYPES = [...CATEGORIES, "other"];
+const catTitle = (c: string): string => (c === "fx" ? "FX" : c[0].toUpperCase() + c.slice(1));
+const rank = (c: string): number => { const i = TYPES.indexOf(c); return i < 0 ? TYPES.length : i; };
+const SRC_KEY = "nullwave-editor-library-source";
+
+/** one row of the browser: a sound from somewhere, with what it is */
+interface Item {
+  key: string; src: Exclude<Src, "all">; name: string; cat: string; engine: string; slot: string; tags: string; slotNo: number;
+  fac?: FactorySound; pack?: Shown; i?: number; lib?: LibPreset; user?: UserSlot; json?: PresetJson;
+}
+
+/** a pack's own key in the Library: the one made here by its id, the others by where they came from and their name */
+const packKey = (s: Shown): string => s.mine ?? `${s.from}:${s.pack.name}`;
 
 export function library(ed: Editor): HTMLElement {
-  const root = h("section", { class: "library", "aria-label": "Library" });
+  const root = h("section", { class: "library browse", "aria-label": "Library" });
+  const store = new PackStore(ed, () => render());
+  let src: Src = (() => { try { const v = localStorage.getItem(SRC_KEY) as Src | null; return v && SOURCES.some(([k]) => k === v) ? v : "all"; } catch { return "all"; } })();
+  let type = "", query = "", page = 0, perPage = 12, selKey = "", packSel = "", userOf = "", working = false;
+  let lists: string[][] = FACTORY, from = `firmware ${FACTORY_FIRMWARE}`, readFor = "";
+  let slots: { user: UserSlot[]; packs: Map<number, SlotPack> } | null = null, slotsFor = "";
+  const ticked: string[] = [];                      // (factory sounds ticked, engine:index, in the order ticked: onto channels 1..n)
   const prog = h("progress", { max: 1, value: 0, hidden: true });
-  let working = false;
-  const only = h("input", { type: "checkbox", checked: true, id: "only-changed" });
-  const store = h("input", { type: "checkbox", id: "store-slot" });
-  const slot = h("select", { "aria-label": "User slot", id: "slot" });
-  /** the user slots this FM-1 has (32, or 64 on fm1 1.0), the one picked kept when it still is one; with what each
-   *  holds now and its pack, once read */
-  let slotsShown: { user: UserSlot[]; packs: Map<number, SlotPack> } | null = null;
-  const slotOptions = () => {
-    const was = slot.value, n = ed.userSlots;
-    const label = (i: number) => { const u = slotsShown?.user.find((x) => x.slot === i); return u ? slotLabel(u, slotsShown!.packs.get(i)) : `USER ${i + 1}`; };
-    if (slot.options.length !== n) slot.replaceChildren(...Array.from({ length: n }, (_, i) => h("option", { value: i }, label(i))));
-    else for (const o of slot.options) o.textContent = label(Number(o.value));
-    slot.value = was !== "" && Number(was) < n ? was : "0";
-  };
-  slotOptions();
+  store.progress = (d, t) => { prog.hidden = !t; prog.value = t ? d / t : 0; };
 
-  const busy = async (what: string, fn: (p: (d: number, t: number) => void) => Promise<void>) => {
+  // ------------------------------------------------------------ what the FM-1 has
+  const readLists = async () => {
+    const id = ed.cap ? `${ed.cap.identity}:${ed.cap.appVersion}` : "";
+    if (!ed.fm1 || !ed.views || id === readFor) return;
+    readFor = id;
+    try {
+      const got: string[][] = [];
+      for (let e = 0; e < ENGINES.length; e++) got.push((await ed.factory(e)).map((p) => p.name));
+      lists = got; from = `this FM-1 (${ed.cap?.appVersion ?? "?"})`;
+    } catch { readFor = ""; }
+    render();
+  };
+  const readSlots = async (force = false) => {
+    if (!ed.fm1 || !ed.views) { slots = null; return; }
+    const id = `${ed.cap?.identity}:${ed.userSlots}`;
+    if (!force && id === slotsFor && slots) return;
+    slotsFor = id;
+    try { slots = await ed.slotInfo(force); } catch (e) { slotsFor = ""; ed.fail("reading the presets", e); }
+    render();
+  };
+
+  // ------------------------------------------------------------ the items
+  const factoryItems = (): Item[] => factorySounds(lists).map((s) => ({ key: `f:${s.engine}:${s.index}`, src: "factory", name: s.name, cat: s.category,
+    engine: ENGINES[s.engine], slot: `#${s.index + 1}`, tags: "factory", slotNo: s.engine * 100 + s.index, fac: s }));
+  const packItems = (): Item[] => {
+    const placed = store.placed();
+    return store.shown.flatMap((s) => s.pack.sounds.map((j, i) => {
+      const at = (s.picked.has(i) ? placed?.get(s.pack)?.get(i) : undefined) ?? store.slotOf(s, i);
+      const c = s.pack.channels.find((x) => x.sound === i);
+      return { key: `p:${s.mine ?? s.pack.name}:${s.from}:${i}`, src: "packs" as const, name: j.name, cat: j.category && CATEGORIES.includes(j.category) ? j.category : "other",
+        engine: j.engine, slot: `USER ${at + 1}${c ? ` · CH ${c.channel} ${c.role}` : ""}`, tags: `${(j.tags ?? []).join(" ")} ${s.pack.title} ${s.pack.name}`,
+        slotNo: (ownSlots(s.pack, ed.userSlots) ? 0 : 1000) + at, pack: s, i, json: j };
+    }));
+  };
+  const mineItems = (): Item[] => ed.library.map((p, k) => ({ key: `m:${p.id}`, src: "mine", name: p.json.name || "untitled",
+    cat: p.json.category && CATEGORIES.includes(p.json.category) ? p.json.category : "other", engine: p.json.engine, slot: "", tags: (p.json.tags ?? []).join(" "), slotNo: k, lib: p, json: p.json }));
+  const userItems = (all = false): Item[] => {
+    if (!slots) return [];
+    const of = slots.packs;
+    // (a slot's type: its pack sound's, when it is one)
+    const catOf = (u: UserSlot) => {
+      const sp = of.get(u.slot);
+      const s = sp ? store.shown.find((x) => x.pack.name === sp.pack) : null;
+      const j = s?.pack.sounds.find((x) => x.name.toUpperCase() === u.name.toUpperCase());
+      return j?.category && CATEGORIES.includes(j.category) ? j.category : "other";
+    };
+    return slots.user.filter((u) => (all ? true : u.used))
+      .filter((u) => !userOf || (userOf === "none" ? u.used && !of.has(u.slot) : of.get(u.slot)?.pack === userOf))
+      .map((u) => ({ key: `u:${u.slot}`, src: "user" as const, name: u.used ? u.name : "empty", cat: u.used ? catOf(u) : "other",
+        engine: u.used && u.engine !== null ? ENGINES[u.engine] ?? "" : "", slot: slotLabel(u, of.get(u.slot)).replace(/^USER \d+ · [^·]+(· )?/, "") || "",
+        tags: of.get(u.slot)?.title ?? "", slotNo: u.slot, user: u }));
+  };
+  const itemsOf = (s: Src): Item[] => s === "factory" ? factoryItems() : s === "packs" ? packItems() : s === "mine" ? mineItems() : s === "user" ? userItems(true)
+    : [...factoryItems(), ...packItems(), ...mineItems(), ...userItems()];
+  const match = (it: Item) => query.toLowerCase().split(/\s+/).filter(Boolean)
+    .every((w) => `${it.name} ${it.engine} ${it.cat} ${it.tags} ${it.slot}`.toLowerCase().includes(w));
+  const shownItems = (): Item[] => {
+    let all = itemsOf(src);
+    if (src === "packs" && packSel) all = all.filter((it) => it.pack && packKey(it.pack) === packSel);
+    if (type) all = all.filter((it) => it.cat === type);
+    all = all.filter(match);
+    // (the packs by type, then by slot, as the FM-1 lists them; the user slots by slot)
+    if (src === "packs" && !packSel) all.sort((a, b) => rank(a.cat) - rank(b.cat) || a.slotNo - b.slotNo);
+    if (src === "packs" && packSel) all.sort((a, b) => rank(a.cat) - rank(b.cat) || a.slotNo - b.slotNo);
+    return all;
+  };
+
+  // ------------------------------------------------------------ doing things with a sound
+  const busy = async (what: string, fn: () => Promise<void>) => {
     if (working) return;
-    working = true;
-    prog.hidden = false; prog.value = 0;
-    root.querySelectorAll("button:not(.packs button)").forEach((b) => ((b as HTMLButtonElement).disabled = true));
-    try { await fn((d, t) => { prog.value = t ? d / t : 0; }); } catch (e) { ed.fail(what, e); }
-    finally { working = false; prog.hidden = true; render(); }
+    working = true; render();
+    try { await fn(); } catch (e) { ed.fail(what, e); } finally { working = false; render(); }
   };
-
-  const fileRow = (f: FileInfo) => {
-    const acts = h("div", { class: "row" });
-    if (f.flags & F_READ && f.size)
-      acts.append(h("button", { class: "btn small", type: "button", "data-act": "download", onclick: () => busy(`reading ${f.name}`, async (p) => {
-        const data = await ed.fm1!.files.read(f.index, p);
-        download(`${f.name}.bin`, data);
-        ed.log(`downloaded ${f.name} (${size(data.length)})`);
-      }) }, "Download"));
-    if (f.flags & F_WRITE && !NEVER_WRITE.has(f.name))
-      acts.append(h("button", { class: "btn small", type: "button", "data-act": "upload", onclick: async () => {
-        const [file] = await pickFiles("*/*");
-        if (!file) return;
-        const data = new Uint8Array(await file.arrayBuffer());
-        if (data.length > f.room) { ed.log(`${file.name} is ${size(data.length)}: ${f.name} has room for ${size(f.room)}`, true); return; }
-        if (!(await confirmWrite(`Replace ${f.name}?`, `${file.name} (${size(data.length)}) takes the place of the FM-1's ${f.name}. The FM-1 keeps the old one until the new one has arrived whole and checked.`))) return;
-        busy(`writing ${f.name}`, async (p) => {
-          const r = await ed.fm1!.files.write(f.index, data, p);
-          ed.log(`wrote ${f.name} (${size(data.length)})${r ? `, resumed at ${r}` : ""}`);
-          await ed.refreshFiles();
-        });
-      } }, "Upload"));
-    if (f.flags & F_DELETE)
-      acts.append(h("button", { class: "btn small warn", type: "button", "data-act": "delete", onclick: async () => {
-        if (!(await confirmWrite(`Empty ${f.name}?`, `The FM-1's ${f.name} is emptied, as at a first start. This can't be undone unless you have a backup.`, "Empty it"))) return;
-        busy(`deleting ${f.name}`, async () => { await ed.fm1!.files.remove(f.index); ed.log(`emptied ${f.name}`); await ed.refreshFiles(); });
-      } }, "Delete"));
-    if (NEVER_WRITE.has(f.name)) acts.append(h("span", { class: "pill", title: "Writing it erases the FM-1: do it on the FM-1 (SETTINGS → SYSTEM)" }, "on the FM-1 only"));
-    return h("tr", { "data-file": f.name },
-      h("td", { class: "name" }, f.name), h("td", { class: "m kindcol" }, f.kind), h("td", { class: "num size" }, f.size ? size(f.size) : "empty"),
-      h("td", { class: "acts" }, acts));
+  const canLoad = () => !!ed.fm1 && ed.canSound && !working && !store.working;
+  /** a sound as a preset: its own, or (factory, user slot) loaded on the selected channel and read back */
+  const jsonOf = async (it: Item): Promise<PresetJson> => {
+    if (it.json) return it.json;
+    if (!ed.fm1) throw new Error("connect an FM-1 first: a factory sound or a user slot is read from it");
+    if (it.fac) await ed.loadPreset(ed.channel, KIND.FACTORY, it.fac.engine, it.fac.index);
+    else if (it.user) await ed.loadPreset(ed.channel, KIND.USER, it.user.engine ?? 0, it.user.slot);
+    return ed.fm1.readPresetJson();
   };
-
-  const backupAll = () => busy("backing up", async (p) => {
-    const files = ed.files.filter(readable);
-    const got: Array<{ info: FileInfo; data: Uint8Array }> = [];
-    const total = files.reduce((t, f) => t + f.size, 0);
-    let done = 0;
-    for (const f of files) {
-      got.push({ info: f, data: await ed.fm1!.files.read(f.index, (d) => p(done + d, total)) });
-      done += f.size;
-    }
-    const z = makeBackup(ed.cap!, got);
-    download(`${ed.cap!.name}-${ed.cap!.identity}-${stamp()}.zip`, z, "application/zip");
-    ed.log(`backed up ${got.length} files (${size(z.length)})`);
+  const play = (it: Item) => busy("playing the sound", async () => {
+    if (it.fac) await ed.loadPreset(ed.channel, KIND.FACTORY, it.fac.engine, it.fac.index);
+    else if (it.user) { if (it.user.used) await ed.loadPreset(ed.channel, KIND.USER, it.user.engine ?? 0, it.user.slot); }
+    else if (it.json) await ed.sendPreset(it.json);
   });
-
-  const restore = async () => {
-    const [file] = await pickFiles(".zip,application/zip");
-    if (!file) return;
-    busy("restoring", async (p) => {
-      const plan = await planRestore(new Uint8Array(await file.arrayBuffer()), ed.files, only.checked, (i) => ed.fm1!.files.sum(i));
-      for (const s of plan.skip) if (s.why !== "the same") ed.log(`restore: ${s.name} left out: ${s.why}`);
-      if (!plan.send.length) { ed.log(`restore: nothing to send (${plan.skip.length} the same or left out)`); return; }
-      const names = plan.send.map((s) => s.name).join(", ");
-      const ok = await confirmWrite("Restore from the backup?", `${plan.send.length} file${plan.send.length > 1 ? "s" : ""} go back to the FM-1: ${names}. Each takes the place of the one there now.`);
-      if (!ok) return;
-      const total = plan.send.reduce((t, s) => t + s.data.length, 0);
-      let done = 0;
-      for (const s of plan.send) {
-        await ed.fm1!.files.write(s.file!.index, s.data, (d) => p(done + d, total));
-        done += s.data.length;
-        ed.log(`restored ${s.name}`);
-      }
-      await ed.refreshFiles();
+  const slotSelect = () => {
+    const sel = h("select", { "aria-label": "User slot", id: "slot" }, ...Array.from({ length: ed.userSlots }, (_, i) => {
+      const u = slots?.user.find((x) => x.slot === i);
+      return h("option", { value: i }, u ? slotLabel(u, slots!.packs.get(i)) : `USER ${i + 1}`);
+    }));
+    sel.value = "0";
+    return sel;
+  };
+  const keepInSlot = async (it: Item) => {
+    if (!ed.fm1) return;
+    await readSlots();
+    const sel = slotSelect();
+    const pickD = h("div", { class: "chplan" }, h("label", { class: "opt" }, h("span", { class: "chn" }, "Keep it in"), sel));
+    const go = await confirmWrite(`Keep ${it.name} in a user slot?`, `It plays on channel ${ed.channel + 1} and is kept in the slot you pick, in the FM-1's flash, over what is there. Only while the FM-1 is stopped.`, "Keep it", pickD);
+    if (!go) return;
+    const at = Number(sel.value);
+    busy("keeping the sound", async () => { await ed.sendPreset(await jsonOf(it), { store: true, slot: at }); await readSlots(true); });
+  };
+  const addToPack = async (it: Item) => {
+    const sel = h("select", { "aria-label": "Pack", "data-testid": "pack-choice" }, ...store.mine.map((m) => h("option", { value: m.id }, `${m.title} (${m.sounds.length})`)),
+      h("option", { value: "" }, "A new pack…"));
+    const name = h("input", { type: "text", class: "text", "aria-label": "New pack's name", placeholder: "New pack's name", value: "" });
+    const showName = () => { name.hidden = sel.value !== ""; };
+    sel.addEventListener("change", showName);
+    showName();
+    const box = h("div", { class: "chplan" }, h("label", { class: "opt" }, h("span", { class: "chn" }, "Pack"), sel), name);
+    if (!(await confirmWrite(`Add ${it.name} to a pack?`, "Packs of your own are kept in this browser, shown with the sound packs, and sent or exported like them.", "Add it", box))) return;
+    const id = sel.value, title = name.value;
+    busy("adding the sound", async () => {
+      const j = await jsonOf(it);
+      if (id) store.addToPack(id, j);
+      else { const s = store.newPack(title || "My pack", "", ed.userSlots >= 64 ? 41 : 1, [j]); packSel = packKey(s); }
     });
   };
-
-  // ------------------------------------------------------------ the presets
-  const sendLib = (j: PresetJson) => busy("sending the preset", async () => {
-    const keep = store.checked, at = Number(slot.value);
-    if (keep && !(await confirmWrite(`Keep it in USER ${at + 1}?`, `${j.name || "The preset"} plays on channel ${ed.channel + 1} and is kept in user slot ${at + 1}, in the FM-1's flash, over what is there. Only while the FM-1 is stopped.`, "Keep it"))) return;
-    await ed.sendPreset(j, { store: keep, slot: at });
+  const addMine = (it: Item) => busy("adding the sound", async () => {
+    const j = await jsonOf(it);
+    ed.addToLibrary(j);
+    ed.log(`added ${j.name} (${j.engine}) to your presets`);
+  });
+  const exportSound = (it: Item) => busy("exporting the sound", async () => {
+    const j = await jsonOf(it);
+    const name = soundFileName(titleOf(j.name) || "untitled");
+    download(name, soundText(presetToSound(j)), "application/json");
+    ed.log(`exported ${name}`);
   });
   const exportJson = (j: PresetJson) => {
     download(presetPath(j).split("/").pop()!, JSON.stringify(j, null, 2) + "\n", "application/json");
     ed.log(`exported ${presetPath(j)}`);
   };
-  /** a sound as an .fm1sound.json (the FM-1 sounds standard: nullwave's block exact, a DX7 voice for FM6, the rest
-   *  in real units as far as it maps) */
-  const exportSound = (j: PresetJson) => {
+  const exportChannel = () => busy("reading the sound", async () => {
+    const j = await ed.fm1!.readPresetJson();
     const name = soundFileName(titleOf(j.name) || "untitled");
     download(name, soundText(presetToSound(j)), "application/json");
     ed.log(`exported ${name}`);
-  };
-  const exportChannel = () => busy("reading the sound", async () => {
-    const j = await ed.fm1!.readPresetJson();
-    exportSound(j);
   });
-  /** presets, .fm1sound.json files and DX7 .syx (a voice, or a bank's 32 voices) into the library */
-  const importJson = async () => {
-    const files = await pickFiles(".json,.syx,application/json", true);
-    for (const f of files) {
-      try {
-        const data = new Uint8Array(await f.arrayBuffer());
-        if (data[0] === 0xf0) {
-          const voices = parseSyx(data).flatMap((m) => m.patches);
-          for (const p of voices) ed.addToLibrary(presetFromPatch(p));
-          ed.log(`imported ${voices.length} DX7 voice${voices.length > 1 ? "s" : ""} from ${f.name} (FM6)`);
-          continue;
-        }
-        const text = new TextDecoder().decode(data);
-        const o = JSON.parse(text) as Record<string, unknown>;
-        if (typeof o.fm1sound === "number") {
-          const { json, layer } = soundToPreset(parseSound(text));
-          ed.addToLibrary(json);
-          ed.log(`imported ${json.name || f.name} (${json.engine}, from its ${layer === "native" ? "nullwave" : layer} layer)`);
-          continue;
-        }
-        const j = parsePresetJson(text); ed.addToLibrary(j); ed.log(`imported ${j.name || f.name} (${j.engine})`);
-      } catch (e) { ed.log(`${f.name}: ${(e as Error).message}`, true); }
-    }
+
+  // ------------------------------------------------------------ the factory: ticked onto channels, defaults back
+  const loadFactory = async (pairs: Array<[number, { engine: number; index: number }]>) => {
+    if (!canLoad() || !ed.views) return;
+    busy("loading the presets", async () => { for (const [ch, s] of pairs) await ed.loadPreset(ch, KIND.FACTORY, s.engine, s.index); });
   };
 
-  // ------------------------------------------------- the FM-1's own presets (0x73)
-  const fm1Presets = h("div", { class: "fm1presets" });
-  const packList = packs(ed);
-  const factoryList = factory(ed);
-  let presEngine: number | null = null, userFirst = 0, presFor = "", userOf = "";
-  const drawPresets = async (force = false) => {
-    if (!ed.fm1 || !ed.views) return;
-    const eng = presEngine ?? ed.fm?.channels[ed.channel].engine ?? 0;
-    if (userFirst >= ed.userSlots) userFirst = 0;
-    const key = `${eng}:${userFirst}:${ed.channel}:${ed.userSlots}:${userOf}`;
-    if (!force && key === presFor) return;
-    presFor = key;
-    try {
-      const [fac, info] = await Promise.all([ed.factory(eng), ed.slotInfo()]);
-      slotsShown = info;
-      slotOptions();
-      // by pack: every slot holding that pack's sounds (or none of the packs'), on one page
-      const titles = [...new Map([...info.packs.values()].map((p) => [p.pack, p.title])).entries()];
-      if (userOf && userOf !== "none" && !titles.some(([n]) => n === userOf)) userOf = "";
-      const user = userOf ? info.user.filter((u) => u.used && (userOf === "none" ? !info.packs.has(u.slot) : info.packs.get(u.slot)?.pack === userOf))
-        : info.user.filter((u) => u.slot >= userFirst && u.slot < userFirst + 16);
-      const ofSel = h("select", { "aria-label": "Pack", "data-testid": "user-filter" }, h("option", { value: "" }, "Every slot"),
-        ...titles.map(([n, t]) => h("option", { value: n }, t)), h("option", { value: "none" }, "Not from a pack"));
-      ofSel.value = userOf;
-      ofSel.addEventListener("change", () => { userOf = ofSel.value; drawPresets(); });
-      const engSel = h("select", { "aria-label": "Engine", "data-testid": "preset-engine" }, ...ENGINES.map((n, i) => h("option", { value: i }, n)));
-      engSel.value = String(eng);
-      engSel.addEventListener("change", () => { presEngine = Number(engSel.value); drawPresets(); });
-      const load = (kind: number, e: number, i: number) => h("button", { class: "btn small", type: "button", "data-act": "load",
-        onclick: () => ed.loadPreset(ed.channel, kind, e, i) }, `Load on CH ${ed.channel + 1}`);
-      fm1Presets.replaceChildren(
-        h("h3", {}, "On the FM-1: factory"),
-        h("div", { class: "row" }, h("label", { class: "opt" }, "Engine", engSel), h("span", { class: "hint" }, "Loading is as PRESETS on the FM-1: it works while playing, and stores nothing.")),
-        h("table", { class: "tbl", style: "margin-top:8px" }, h("tbody", {}, ...fac.map((p) => h("tr", { "data-factory": p.name },
-          h("td", { class: "name" }, p.name), h("td", { class: "m kindcol" }, ENGINES[eng]), h("td", { class: "num size" }, `#${p.index + 1}`),
-          h("td", { class: "acts" }, h("div", { class: "row" }, load(KIND.FACTORY, eng, p.index))))))),
-        h("h3", {}, "On the FM-1: user slots"),
-        h("div", { class: "row" }, h("label", { class: "opt" }, "Pack", ofSel),
-          userOf ? h("span", { class: "hint" }, `${user.length} slot${user.length === 1 ? "" : "s"}`) : ""),
-        userOf ? "" : h("div", { class: "groups" }, ...Array.from({ length: Math.ceil(ed.userSlots / 16) }, (_, k) => k * 16).map((f) => h("button", { type: "button", "aria-selected": String(f === userFirst), onclick: () => { userFirst = f; drawPresets(); } }, `USER ${f + 1}–${f + 16}`))),
-        h("table", { class: "tbl" }, h("tbody", {}, ...user.map((u) => h("tr", { "data-user": u.slot, "data-pack": info.packs.get(u.slot)?.pack ?? "" },
-          h("td", { class: "name" }, slotLabel(u), info.packs.has(u.slot) ? h("span", { class: "of" }, slotLabel(u, info.packs.get(u.slot)).slice(slotLabel(u).length)) : ""), h("td", { class: "m kindcol" }, u.used && u.engine !== null ? ENGINES[u.engine] ?? "" : ""),
-          h("td", { class: "num size" }, u.used ? "" : "empty"),
-          h("td", { class: "acts" }, u.used ? h("div", { class: "row" }, load(KIND.USER, u.engine ?? 0, u.slot)) : ""))))));
-    } catch (e) { presFor = ""; ed.fail("reading the presets", e); }
+  // ------------------------------------------------------------ a file opened (Open file): sounds into my presets, packs into the packs
+  openers.sound = async (f: File) => {
+    const data = new Uint8Array(await f.arrayBuffer());
+    if (data[0] === 0xf0) {
+      const voices = parseSyx(data).flatMap((m) => m.patches);
+      for (const p of voices) ed.addToLibrary(presetFromPatch(p));
+      ed.log(`imported ${voices.length} DX7 voice${voices.length > 1 ? "s" : ""} from ${f.name} (FM6)`);
+    } else {
+      const text = new TextDecoder().decode(data);
+      const o = JSON.parse(text) as Record<string, unknown>;
+      if (typeof o.fm1sound === "number") {
+        const { json, layer } = soundToPreset(parseSound(text));
+        ed.addToLibrary(json);
+        ed.log(`imported ${json.name || f.name} (${json.engine}, from its ${layer === "native" ? "nullwave" : layer} layer)`);
+      } else { const j = parsePresetJson(text); ed.addToLibrary(j); ed.log(`imported ${j.name || f.name} (${j.engine})`); }
+    }
+    src = "mine"; type = ""; query = ""; page = 0;
+    const last = ed.library[ed.library.length - 1];
+    if (last) selKey = `m:${last.id}`;
+    render();
   };
+  openers.pack = async (f: File) => {
+    const got = await store.open(f);
+    src = "packs"; type = ""; query = ""; page = 0;
+    if (got.length === 1) packSel = packKey(got[0]);
+    render();
+  };
+
+  // ------------------------------------------------------------ drawing
+  const side = () => {
+    const counts: Record<Src, number> = { all: 0, factory: factoryItems().length, packs: store.total(), mine: ed.library.length, user: userItems().length };
+    counts.all = counts.factory + counts.packs + counts.mine + counts.user;
+    const here = itemsOf(src);
+    const btn = (on: boolean, attrs: Record<string, string>, label: string, n?: number) =>
+      h("button", { type: "button", class: "sideb", "aria-pressed": String(on), ...attrs, onclick: attrs.onclick as unknown as EventListener }, h("span", {}, label), n !== undefined ? h("span", { class: "c" }, String(n)) : "");
+    return h("nav", { class: "side", "aria-label": "Where sounds come from" },
+      h("div", { class: "sh" }, "Source"),
+      ...SOURCES.map(([k, label]) => {
+        const b = btn(k === src, { "data-source": k }, label, k === "user" && !slots ? undefined : counts[k]);
+        b.addEventListener("click", () => { src = k; page = 0; selKey = ""; query = ""; search.value = ""; type = ""; try { localStorage.setItem(SRC_KEY, k); } catch { /* private window */ } render(); });
+        return b;
+      }),
+      h("div", { class: "sh" }, "Type"),
+      (() => { const b = btn(type === "", { "data-type": "" }, "Every type"); b.addEventListener("click", () => { type = ""; page = 0; render(); }); return b; })(),
+      ...TYPES.map((c) => {
+        const n = here.filter((it) => it.cat === c).length;
+        if (!n) return "";
+        const b = btn(type === c, { "data-type": c }, catTitle(c), n);
+        b.addEventListener("click", () => { type = type === c ? "" : c; page = 0; render(); });
+        return b;
+      }));
+  };
+
+  const packCards = () => {
+    const card = (s: Shown) => {
+      const id = packKey(s);
+      const own = ownSlots(s.pack, ed.userSlots);
+      const where = !s.pack.sounds.length ? "no sounds yet" : own ? `USER ${Math.min(...own) + 1}–${Math.max(...own) + 1}` : `from USER ${s.start}`;
+      const b = h("button", { type: "button", class: "packcard", "data-pack": s.pack.name, "data-from": s.from, "aria-pressed": String(packSel === id) },
+        h("span", { class: "t" }, s.pack.title, s.from === "file" ? h("span", { class: "pill" }, "file") : s.from === "mine" ? h("span", { class: "pill" }, "mine") : ""),
+        h("span", { class: "d" }, `${s.pack.sounds.length} sound${s.pack.sounds.length === 1 ? "" : "s"} · ${where}`));
+      b.addEventListener("click", () => { packSel = packSel === id ? "" : id; page = 0; render(); });
+      return b;
+    };
+    const add = h("button", { type: "button", class: "packcard new", "data-act": "new-pack" }, h("span", { class: "t" }, "+ New pack"), h("span", { class: "d" }, "name it, add sounds, pick slots"));
+    add.addEventListener("click", () => editPackDialog(null));
+    return h("div", { class: "packcards" }, ...store.shown.map(card), add);
+  };
+
+  const editPackDialog = async (s: Shown | null) => {
+    const m = s?.mine ? store.mine.find((x) => x.id === s.mine) : null;
+    const title = h("input", { type: "text", class: "text", "aria-label": "Name", value: m?.title ?? "" , placeholder: "Name" });
+    const desc = h("input", { type: "text", class: "text", "aria-label": "Description", value: m?.description ?? "", placeholder: "What it is for (optional)" });
+    const start = h("select", { "aria-label": "Start slot" }, ...Array.from({ length: ed.userSlots }, (_, k) => h("option", { value: k + 1 }, `USER ${k + 1}`)));
+    start.value = String(m?.firstSlot ?? (ed.userSlots >= 64 ? 41 : 1));
+    const box = h("div", { class: "chplan" }, title, desc, h("label", { class: "opt" }, h("span", { class: "chn" }, "From"), start));
+    const ok = await confirmWrite(m ? `Edit ${m.title}` : "A new pack", "Kept in this browser. Add sounds from any source with Add to a pack… on a sound; send it or export it as .fm1pack like the others.", m ? "Save" : "Make the pack", box);
+    if (!ok) return;
+    if (m) store.editPack(m.id, { title: title.value.trim() || m.title, description: desc.value.trim(), firstSlot: Number(start.value) });
+    else { const n = store.newPack(title.value, desc.value, Number(start.value)); packSel = packKey(n); src = "packs"; render(); }
+  };
+
+  const packBar = () => {
+    const s = store.shown.find((x) => packKey(x) === packSel);
+    const can = !!ed.fm1 && ed.canSound && !store.working;
+    if (!s) {
+      const { left } = store.fitting();
+      const chBox = h("input", { type: "checkbox", checked: store.allChannels, "data-testid": "types-channels" });
+      chBox.addEventListener("change", () => { store.allChannels = chBox.checked; });
+      return h("div", { class: "packbar", "data-testid": "all-packs" },
+        h("span", { class: "hint" }, "Every pack, by type. Pick a card for one pack."),
+        h("span", { class: "grow" }),
+        h("label", { class: "opt" }, chBox, `Several packs: each channel 1–${CHANNELS} gets a sound made for it`),
+        left.length ? h("div", { class: "hint over", "data-testid": "too-many", role: "status" },
+          update(), ` Send all leaves out ${left.map((x) => x.pack.title).join(", ")}.`) : "");
+    }
+    const p = s.pack, n = p.sounds.length;
+    const own = ownSlots(p, ed.userSlots);
+    const start = h("select", { "aria-label": "Start slot", "data-testid": "pack-start" },
+      ...Array.from({ length: Math.max(1, ed.userSlots - n + 1) }, (_, k) => h("option", { value: k + 1 }, `USER ${k + 1}`)));
+    start.value = String(s.start);
+    start.addEventListener("change", () => { s.start = Number(start.value); s.startSet = true; if (s.mine) store.editPack(s.mine, { firstSlot: s.start }); else render(); });
+    const chBox = h("input", { type: "checkbox", checked: s.channels, "data-testid": "pack-channels" });
+    chBox.addEventListener("change", () => { s.channels = chBox.checked; });
+    return h("div", { class: "packbar", "data-pack": p.name },
+      own || !n ? "" : h("label", { class: "opt" }, "Start at", start),
+      p.channels.length ? h("label", { class: "opt" }, chBox, `First six on channels 1–${CHANNELS}`) : "",
+      h("span", { class: "grow" }),
+      s.mine ? h("button", { class: "btn small", type: "button", "data-act": "edit-pack", onclick: () => editPackDialog(s) }, "Edit") : "",
+      s.mine ? h("button", { class: "btn small warn", type: "button", "data-act": "delete-pack", onclick: async () => {
+        if (await confirmWrite(`Delete ${p.title}?`, "The pack is removed from this browser. Its sounds stay wherever else you kept them; the FM-1 is not touched.", "Delete it")) { store.deletePack(s.mine!); packSel = ""; }
+      } }, "Delete") : "",
+      h("button", { class: "btn small", type: "button", "data-act": "export-pack", disabled: !n, onclick: () => store.exportPack(s) }, "Export .fm1pack"),
+      h("button", { class: "btn small solid", type: "button", "data-act": "send-pack", disabled: !can || !ed.views || !n, onclick: () => { s.picked = new Set(p.sounds.map((_, i) => i)); void store.send(s); } },
+        `Send ${p.title} to the FM-1`));
+  };
+
+  const head = () => {
+    const n = itemsOf(src).length;
+    const parts: Array<HTMLElement | string> = [h("h2", {}, SOURCES.find(([k]) => k === src)![1])];
+    if (src === "factory") {
+      parts.push(h("span", { class: "sum" }, `${n} sounds from ${from}`), h("span", { class: "grow" }),
+        h("button", { class: "btn small", type: "button", disabled: !ticked.length, onclick: () => { ticked.length = 0; render(); } }, "None"),
+        h("button", { class: "btn small", type: "button", "data-act": "factory-ticked", disabled: !canLoad() || !ed.views || !ticked.length,
+          onclick: () => loadFactory(ticked.map((k, ch) => { const [e, i] = k.split(":").map(Number); return [ch, { engine: e, index: i }]; })) },
+          ticked.length ? `Load the ticked on CH 1–${ticked.length}` : "Tick up to six for CH 1–6"),
+        h("button", { class: "btn small", type: "button", "data-act": "factory-defaults", disabled: !canLoad() || !ed.views,
+          title: "What a new song has: ANALOG, FM6, SAMPLE, WHEEL, PHASE and DRUM's first sounds on channels 1-6", onclick: () => loadFactory(DEFAULT_CHANNELS.map((d, ch) => [ch, d])) }, "Default channels"));
+    } else if (src === "packs") {
+      const total = store.total();
+      parts.push(h("span", { class: "sum" }, `${store.shown.length} pack${store.shown.length === 1 ? "" : "s"} · ${total} sounds${store.state === "loading" ? " · reading the soundbank…" : ""}`),
+        h("span", { class: "grow" }),
+        h("button", { class: "btn small solid", type: "button", "data-act": "send-all", disabled: !ed.fm1 || !ed.views || store.working || !total,
+          title: "Every pack, whole, each to its own block of user slots", onclick: () => { void store.send(null, "all"); } }, "Send all packs to the FM-1"));
+    } else if (src === "mine") {
+      parts.push(h("span", { class: "sum" }, `${n} kept in this browser`), h("span", { class: "grow" }),
+        h("button", { class: "btn small", type: "button", "data-act": "keep", disabled: !ed.fm1 || !ed.canSound || working, onclick: () => busy("reading the sound", async () => { await ed.keepSound(); }) }, `Keep CH ${ed.channel + 1}'s sound`),
+        h("button", { class: "btn small", type: "button", "data-act": "export-channel", disabled: !ed.fm1 || !ed.canSound || working, onclick: exportChannel }, `Export CH ${ed.channel + 1} (.fm1sound)`));
+    } else if (src === "user") {
+      const titles = slots ? [...new Map([...slots.packs.values()].map((p) => [p.pack, p.title])).entries()] : [];
+      const ofSel = h("select", { "aria-label": "Pack", "data-testid": "user-filter" }, h("option", { value: "" }, "Every slot"),
+        ...titles.map(([k, t]) => h("option", { value: k }, t)), h("option", { value: "none" }, "Not from a pack"));
+      ofSel.value = userOf;
+      ofSel.addEventListener("change", () => { userOf = ofSel.value; page = 0; render(); });
+      parts.push(h("span", { class: "sum" }, slots ? `${slots.user.filter((u) => u.used).length} of ${ed.userSlots} in use` : ed.fm1 ? "reading…" : "connect an FM-1"),
+        h("span", { class: "grow" }), slots ? h("label", { class: "opt" }, "Pack", ofSel) : "");
+    } else parts.push(h("span", { class: "sum" }, `${n} sounds`));
+    return h("div", { class: "bhead" }, ...parts);
+  };
+
+  /** an FM-1 with fewer user slots than fm1 1.0's 64: said, with the installer a click away */
+  const update = () => h("span", { class: "upd" }, `This FM-1 has ${ed.userSlots} slots. `,
+    h("a", { href: INSTALLER_URL, target: "_blank", rel: "noopener" }, "Update to nullwave 1.0 for 64"), ".");
+  /** every sound the table shows now (all its pages, as filtered), ticked or not in one go */
+  const tickAll = () => {
+    const rows = rowsShown.filter((it) => it.pack && it.i !== undefined);
+    const all = rows.length > 0 && rows.every((it) => it.pack!.picked.has(it.i!));
+    const box = h("input", { type: "checkbox", checked: all, "aria-label": "Pick every sound shown", "data-act": "pick-shown" });
+    box.addEventListener("change", () => { for (const it of rows) { if (box.checked) it.pack!.picked.add(it.i!); else it.pack!.picked.delete(it.i!); } render(); });
+    return box;
+  };
+  /** the sounds ticked across the packs: sent together, each to its pack's own slot */
+  const selBar = () => {
+    const n = store.picked();
+    if (!n) return "";
+    const over = store.over(), can = !!ed.fm1 && ed.canSound && !store.working;
+    return h("div", { class: "selbar", "data-testid": "selection", role: "region", "aria-label": "Sounds ticked" },
+      h("span", { class: "n" }, `${n} selected`),
+      over.length ? h("span", { class: "hint over", "data-testid": "too-many", role: "status" },
+        `${n} picked, ${n - over.length} fit. `, update(),
+        h("button", { class: "linkb", type: "button", "data-act": "untick-over", title: `Left out: ${over.map((x) => `${x.pack.sounds[x.sound].name} (${x.pack.title})`).join(", ")}`, onclick: () => store.untickOver() },
+          `or untick the ${over.length} that don't fit`)) : h("span", { class: "grow" }),
+      h("button", { class: "btn small", type: "button", "data-act": "clear-picked", onclick: () => store.clearPicked() }, "Clear"),
+      h("button", { class: "btn small solid", type: "button", "data-act": "send-types", disabled: !can || !ed.views || over.length > 0, onclick: () => store.send(null, "selected") },
+        "Send selected to the FM-1"));
+  };
+  const ticks = () => src === "factory" || src === "packs";
+  const row = (it: Item) => {
+    const sel = it.key === selKey;
+    const playB = h("button", { type: "button", class: "playb", "data-act": "play", "aria-label": `Play ${it.name} on CH ${ed.channel + 1}`, title: `Play on CH ${ed.channel + 1}`,
+      disabled: !canLoad() || (it.user && !it.user.used) }, "▶");
+    playB.addEventListener("click", (e) => { e.stopPropagation(); selKey = it.key; play(it); });
+    let tick: HTMLElement | string = "";
+    if (it.fac) {
+      const k = `${it.fac.engine}:${it.fac.index}`;
+      const box = h("input", { type: "checkbox", checked: ticked.includes(k), "aria-label": `Pick ${it.name}`, "data-pick": k });
+      box.addEventListener("click", (e) => e.stopPropagation());
+      box.addEventListener("change", () => {
+        const at = ticked.indexOf(k);
+        if (box.checked && at < 0) { if (ticked.length >= CHANNELS) { box.checked = false; return; } ticked.push(k); }
+        if (!box.checked && at >= 0) ticked.splice(at, 1);
+        render();
+      });
+      tick = box;
+    } else if (it.pack && it.i !== undefined) {
+      // (ticked across the packs: Send selected, each sound to its pack's own slot)
+      const s = it.pack, i = it.i;
+      const box = h("input", { type: "checkbox", checked: s.picked.has(i), "aria-label": `Pick ${it.name}`, "data-pick": i });
+      box.addEventListener("click", (e) => e.stopPropagation());
+      box.addEventListener("change", () => { if (box.checked) s.picked.add(i); else s.picked.delete(i); render(); });
+      tick = box;
+    }
+    const order = it.fac ? ticked.indexOf(`${it.fac.engine}:${it.fac.index}`) : -1;
+    const where = it.pack && !packSel ? `${it.pack.pack.title} · ${it.slot}` : it.user ? `USER ${it.user.slot + 1}${it.slot ? ` · ${it.slot}` : ""}` : it.slot;
+    const tr = h("tr", { class: sel ? "sel" : "", "aria-selected": String(sel), "data-sound": it.name, "data-src": it.src, "data-engine": it.engine,
+      "data-of": it.pack?.pack.name ?? null, "data-user": it.user ? it.user.slot : null, "data-preset": it.lib ? it.lib.json.name : null, "data-key": it.key },
+      ticks() ? h("td", { class: "tk" }, tick) : null,
+      h("td", { class: "pl" }, playB),
+      h("td", { class: "name" }, it.name, order >= 0 ? h("span", { class: "to" }, ` → CH ${order + 1}`) : ""),
+      h("td", { class: "m cat" }, it.user && !it.user.used ? "" : catTitle(it.cat)),
+      h("td", { class: "m kindcol" }, it.engine),
+      h("td", { class: "m size" }, where));
+    tr.addEventListener("click", () => { selKey = selKey === it.key ? "" : it.key; render(); });
+    return tr;
+  };
+
+  const detail = (it: Item | undefined) => {
+    if (!it) return h("aside", { class: "detail", "data-testid": "detail" },
+      h("div", { class: "sh" }, "Selected"), h("p", { class: "hint" }, `Pick a sound to see what you can do with it. ▶ plays it on the selected channel (CH ${ed.channel + 1}); nothing is kept on the FM-1 until you ask.`));
+    const offline = !ed.fm1;
+    const needsFm1 = !it.json;                                   // (factory, user slot: read from the FM-1)
+    const empty = !!it.user && !it.user.used;
+    const what = [it.pack ? it.pack.pack.title : it.src === "factory" ? "Factory" : it.src === "mine" ? "My presets" : "On the FM-1", it.user && !empty ? `USER ${it.user.slot + 1}` : "",
+      empty ? "" : catTitle(it.cat), it.engine].filter(Boolean).join(" · ");
+    const b = (act: string, label: string, fn: () => void, opts: { solid?: boolean; off?: boolean; warn?: boolean } = {}) =>
+      h("button", { class: `btn small${opts.solid ? " solid" : ""}${opts.warn ? " warn" : ""}`, type: "button", "data-act": act, disabled: !!opts.off || working, onclick: fn }, label);
+    return h("aside", { class: "detail", "data-testid": "detail", "data-sound": it.name },
+      h("div", { class: "sh" }, "Selected"),
+      h("h3", {}, empty ? `USER ${it.user!.slot + 1}` : it.name),
+      h("p", { class: "what" }, empty ? "An empty user slot" : what),
+      it.json?.tags?.length ? h("p", { class: "tags" }, it.json.tags.join(" ")) : "",
+      it.pack?.pack.description && packSel ? h("p", { class: "desc" }, it.pack.pack.description) : "",
+      empty ? "" : h("div", { class: "acts" },
+        b("load", `Load on CH ${ed.channel + 1}`, () => play(it), { solid: true, off: !canLoad() }),
+        b("keep-slot", "Keep in a user slot…", () => keepInSlot(it), { off: offline || !ed.canSound }),
+        b("add-to-pack", "Add to a pack…", () => addToPack(it), { off: needsFm1 && offline }),
+        it.src !== "mine" ? b("add-mine", "Add to my presets", () => addMine(it), { off: needsFm1 && offline }) : "",
+        b("export-sound", "Export .fm1sound", () => exportSound(it), { off: needsFm1 && offline }),
+        it.lib ? b("export-json", "Export JSON", () => exportJson(it.lib!.json)) : "",
+        it.lib ? b("remove", "Remove from my presets", () => { ed.removeFromLibrary(it.lib!.id); selKey = ""; }, { warn: true }) : "",
+        it.pack?.mine && it.i !== undefined ? b("remove-from-pack", `Remove from ${it.pack.pack.title}`, () => { store.removeFromPack(it.pack!.mine!, it.i!); selKey = ""; }, { warn: true }) : ""),
+      needsFm1 && offline && !empty ? h("p", { class: "hint" }, "Connect an FM-1 to load it, keep it, or put it in a pack: a factory sound or a user slot is read from the FM-1.") : "");
+  };
+
+  const search = h("input", { type: "search", class: "search", placeholder: "Search: name, type, engine, pack, tag", "aria-label": "Search the sounds", "data-testid": "library-search" });
+  search.addEventListener("input", () => { query = search.value; page = 0; drawTable(); });
+  const tableBox = h("div", { class: "tblbox" });
+  const pager = h("div", { class: "pager", "data-testid": "pager" });
+  let rowsShown: Item[] = [];
+  const drawTable = () => {
+    rowsShown = shownItems();
+    const pages = Math.max(1, Math.ceil(rowsShown.length / perPage));
+    if (page >= pages) page = pages - 1;
+    const slice = rowsShown.slice(page * perPage, page * perPage + perPage);
+    tableBox.replaceChildren(rowsShown.length ? h("table", { class: "tbl btable", "data-total": rowsShown.length },
+      h("thead", {}, h("tr", {}, ticks() ? h("th", { class: "tk" }, src === "packs" ? tickAll() : "") : null, h("th", { class: "pl" }, ""), h("th", {}, "Name"), h("th", { class: "cat" }, "Type"), h("th", { class: "kindcol" }, "Engine"),
+        h("th", { class: "size" }, src === "factory" ? "Preset" : "Slot"))),
+      h("tbody", {}, ...slice.map(row)))
+      : h("p", { class: "hint" }, src === "user" && !ed.fm1 ? "Connect an FM-1 to see its user slots." : src === "mine" ? "None yet: open a sound file (Open file, top right), or keep a channel's sound." : "No sound matches."));
+    const prev = h("button", { class: "btn small", type: "button", "aria-label": "Previous page", disabled: page === 0, onclick: () => { page--; drawTable(); } }, "‹");
+    const next = h("button", { class: "btn small", type: "button", "aria-label": "Next page", disabled: page >= pages - 1, onclick: () => { page++; drawTable(); } }, "›");
+    const a = rowsShown.length ? page * perPage + 1 : 0, z = Math.min(rowsShown.length, (page + 1) * perPage);
+    pager.replaceChildren(prev, h("span", { class: "n" }, `${a}–${z} of ${rowsShown.length}`), next);
+    detailBox.replaceChildren(detail(itemsOf(src).find((x) => x.key === selKey)));
+  };
+  const detailBox = h("div", { class: "detailbox" });
+
+  // the rows a page holds: as many as the table's room has (a phone: a fixed page, the panel scrolls)
+  const fit = () => {
+    const narrow = matchMedia("(max-width: 860px)").matches;
+    const room = tableBox.clientHeight;
+    const n = narrow || room < 120 ? 12 : Math.max(6, Math.floor((room - 34) / 37));
+    if (n !== perPage) { perPage = n; drawTable(); }
+  };
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => fit()) : null;
+  ro?.observe(tableBox);
 
   const render = () => {
-    slotOptions();
-    if (ed.fm1 && ed.views) drawPresets();
-    if (!ed.fm1 && !ed.library.length) {
-      root.replaceChildren(onboarding(ed, "Sounds for your FM-1.", "Its own sounds, the nullwave sound packs and your presets, ready to play on a channel or keep in a user slot; its files backed up and put back."),
-        h("h3", {}, "Presets in this browser"), h("p", {}, "None yet."), h("div", { class: "row" }, h("button", { class: "btn small", type: "button", "data-act": "import", onclick: importJson }, "Import")), factoryList, packList);
-      return;
-    }
-    const parts: HTMLElement[] = [h("h2", {}, "Library")];
-    if (ed.fm1) {
-      const kinds = [...new Set(ed.files.map((f) => f.kindId))].sort((a, b) => a - b);
-      parts.push(h("p", { class: "lead" }, `The files ${ed.cap?.name ?? "the FM-1"} gives, by kind. A write counts only once the FM-1 has checked it whole; a write cut short goes on where it stopped.`),
-        h("div", { class: "row", style: "margin-top:16px" },
-          h("button", { class: "btn small", type: "button", "data-act": "backup", onclick: backupAll, disabled: !ed.files.some(readable) }, "Back up all"),
-          h("button", { class: "btn small", type: "button", "data-act": "restore", onclick: restore }, "Restore from a backup"),
-          h("label", { class: "opt", for: "only-changed" }, only, "Send only what changed"),
-          h("button", { class: "btn small", type: "button", onclick: () => ed.refreshFiles() }, "Read again")),
-        prog);
-      for (const k of kinds)
-        parts.push(h("h3", {}, KINDS[k] ?? `kind ${k}`), h("table", { class: "tbl" },
-          h("tbody", {}, ...ed.files.filter((f) => f.kindId === k).map(fileRow))));
-      if (!ed.files.length) parts.push(h("p", { style: "margin-top:12px" }, "This FM-1 lists no files."));
-    }
-    if (ed.fm1 && ed.views) parts.push(fm1Presets);
-    parts.push(h("h3", {}, "Presets in this browser"),
-      h("p", {}, "Sounds kept here: import presets (JSON), .fm1sound.json files (the FM-1 sounds standard) and DX7 .syx voices or banks; export a sound as .fm1sound. Send one to play it on the selected channel; tick the box to keep it in a user slot too."),
-      h("div", { class: "row", style: "margin-top:12px" },
-        h("button", { class: "btn small", type: "button", "data-act": "keep", disabled: !ed.fm1 || !ed.canSound, onclick: () => busy("reading the sound", async () => { await ed.keepSound(); }) }, `Keep channel ${ed.channel + 1}'s sound`),
-        h("button", { class: "btn small", type: "button", "data-act": "export-channel", disabled: !ed.fm1 || !ed.canSound, onclick: exportChannel }, `Export channel ${ed.channel + 1} (.fm1sound)`),
-        h("button", { class: "btn small", type: "button", "data-act": "import", onclick: importJson }, "Import"),
-        h("label", { class: "opt", for: "store-slot" }, store, "Also keep it in"), slot));
-    if (ed.library.length)
-      parts.push(h("table", { class: "tbl", style: "margin-top:12px" }, h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", { class: "kindcol" }, "Engine"), h("th", { class: "size" }, "Tags"), h("th", {}, ""))),
-        h("tbody", {}, ...ed.library.map((p) => h("tr", { "data-preset": p.json.name },
-          h("td", { class: "name" }, p.json.name || "untitled"), h("td", { class: "m kindcol" }, p.json.engine), h("td", { class: "m size" }, (p.json.tags ?? []).join(" ")),
-          h("td", { class: "acts" }, h("div", { class: "row" },
-            h("button", { class: "btn small", type: "button", "data-act": "send", disabled: !ed.fm1 || !ed.canSound, onclick: () => sendLib(p.json) }, "Send to FM-1"),
-            h("button", { class: "btn small", type: "button", "data-act": "export-sound", onclick: () => exportSound(p.json) }, "Export .fm1sound"),
-            h("button", { class: "btn small", type: "button", "data-act": "export-json", onclick: () => exportJson(p.json) }, "JSON"),
-            h("button", { class: "btn small warn", type: "button", onclick: () => ed.removeFromLibrary(p.id) }, "Remove"))))))));
-    else parts.push(h("p", { style: "margin-top:12px" }, "None yet."));
-    parts.push(factoryList, packList);
-    root.replaceChildren(...parts);
+    if (store.working) { prog.hidden = false; }
+    const main = h("div", { class: "bmain" }, head(),
+      src === "packs" ? packCards() : "",
+      src === "packs" ? packBar() : "",
+      src === "packs" && store.note ? h("p", { class: "hint", "data-testid": "packs-note" }, store.note) : "",
+      prog,
+      h("div", { class: "brow" }, search, pager),
+      tableBox,
+      src === "packs" ? selBar() : "");
+    root.replaceChildren(side(), main, detailBox);
+    drawTable();
+    requestAnimationFrame(fit);
+  };
+
+  // the soundbank, the FM-1's lists and slots: read when the Library is opened
+  const visit = () => {
+    if (ed.tab !== "library") return;
+    if (store.state === "idle") void store.load().then(() => store.findRoom());
+    else void store.findRoom();
+    void readLists();
+    void readSlots();
   };
   ed.on((t) => {
-    if (!working && (t === "files" || t === "library" || t === "conn" || t === "channel")) render();
-    if (t === "conn") { presFor = ""; presEngine = null; }
-    if (t === "presets" && !working) drawPresets(true);
+    if (t === "tab") visit();
+    if (t === "presets") { store.resetRoom(); void store.findRoom(); void readSlots(true); }
+    if (t === "conn") {
+      if (!ed.fm1) { lists = FACTORY; from = `firmware ${FACTORY_FIRMWARE}`; readFor = ""; slots = null; slotsFor = ""; }
+      visit();
+      render();
+    }
+    if (t === "library" || t === "channel") render();
   });
   render();
+  visit();
   return root;
 }

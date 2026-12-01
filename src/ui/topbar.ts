@@ -2,11 +2,12 @@
 // Copyright (C) 2026 nullwave contributors
 // The top bar: the ring and "nullwave editor" (the red "wave" here only), connect, the firmware, and from 0x70 STATE
 // the transport and REC (buttons: PLAY, REC as on the FM-1), the tempo (set here while the clock is the FM-1's own), the selected channel's pattern, bar and step, the scene (queued, the song's section),
-// battery and power; then the connection's dot.
+// battery and power; the connection's dot; then Open file, the one way a file comes in (open.ts).
 import markSvg from "./mark.svg?raw";
 import { CMD, REC_NAMES, REC_OP, TEMPO_MAX, TEMPO_MIN, TR, VIEW_NAMES } from "../protocol";
 import { h, icon } from "./dom";
 import { ID_CLOCK, type Editor } from "./editor";
+import { openFiles } from "./open";
 
 const NEEDS_STATE = `needs firmware with ${VIEW_NAMES[CMD.STATE]}`;
 
@@ -26,7 +27,7 @@ export function topbar(ed: Editor): HTMLElement {
   const fw = h("span", { class: "fw", "data-testid": "firmware" }, "not connected");
   const fwBusy = h("span", { class: "fwbusy", "aria-live": "polite" });   // (what the editor is reading: beside, not inside)
   const btn = h("button", { class: "btn solid small connect", type: "button", "data-testid": "connect" }, h("span", { class: "lbl" }, "Connect"));
-  btn.addEventListener("click", () => (ed.fm1 ? ed.disconnect() : ed.connect()));
+  btn.addEventListener("click", () => (ed.fm1 ? ed.disconnect() : ed.waiting ? ed.stopWaiting() : ed.connect()));
 
   // the transport as the FM-1 has it (0x70 STATE): the editor shows it; PLAY and REC stay the FM-1's own buttons
   const play = h("button", { type: "button", class: "icon ind", "data-testid": "playing", "aria-label": "Play", title: "Play", disabled: true }, icon("play"));
@@ -59,11 +60,13 @@ export function topbar(ed: Editor): HTMLElement {
 
   const brand = h("a", { class: "brand", href: "https://nullwave.cc/fm1/", "aria-label": "nullwave editor", style: "border:0" },
     mark(), h("span", {}, "null", h("span", { class: "w" }, "wave"), h("span", { class: "sfx" }, "editor")));
-  const bar = h("header", { class: "top" }, brand, btn, fw, fwBusy, h("span", { class: "spacer" }), stat);
+  // one way in for every file: a song, a pack, a sound or a backup, told from what it is (open.ts)
+  const open = h("button", { class: "btn small openf", type: "button", "data-act": "open-file", "data-testid": "topbar-open", title: "Open a song, a sound pack, a sound or a backup: each goes where it belongs", onclick: () => openFiles(ed) }, "Open file");
+  const bar = h("header", { class: "top" }, brand, btn, fw, fwBusy, h("span", { class: "spacer" }), stat, open);
 
   const draw = () => {
     const on = !!ed.fm1 && ed.state === "on";
-    btn.querySelector(".lbl")!.textContent = ed.state === "looking" ? "Looking…" : on ? "Disconnect" : "Connect";
+    btn.querySelector(".lbl")!.textContent = ed.state === "looking" ? "Looking…" : on ? "Disconnect" : ed.waiting ? "Stop waiting" : "Connect";
     btn.classList.toggle("solid", !on);
     (btn as HTMLButtonElement).disabled = ed.state === "looking";
     const kind = on ? ed.pair?.kind ?? "usb" : ed.state === "lost" ? "lost" : ed.state === "looking" ? "busy" : "off";
@@ -84,7 +87,7 @@ export function topbar(ed: Editor): HTMLElement {
     const live = !!st && ed.views;
     (play as HTMLButtonElement).disabled = (rec as HTMLButtonElement).disabled = !live;
     (tempo as HTMLInputElement).disabled = !live || !ed.clockInt;
-    tempo.title = live && !ed.clockInt ? "The clock comes from outside (Settings, CLOCK): it sets the tempo" : "";
+    tempo.title = live && !ed.clockInt ? "The clock comes from outside (FM-1 tab, Settings, CLOCK): it sets the tempo" : "";
     tempo.hidden = !live;
     bpm.hidden = live;
     if (!st) {

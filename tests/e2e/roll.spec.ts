@@ -97,7 +97,10 @@ test("the arrangement: scenes added from the palette, a block dragged, the song 
   const tl = ed.getByTestId("timeline");
   await expect(tl).toBeVisible();
   // start from an empty song
-  while (await ed.locator('.chain button:text-is("Remove")').count()) await ed.locator('.chain button:text-is("Remove")').first().click();
+  while (await tl.locator(".tblock").count()) {
+    await tl.locator(".tblock").first().click();
+    await tl.locator('.tedit button:text-is("Remove")').click();
+  }
   for (const s of [0, 1, 2]) await tl.locator(`.tchip[data-add="${s}"]`).click();
   await expect(tl.locator(".tblock")).toHaveCount(3);
   await expect(tl.locator(".tblock .tl")).toHaveText(["S1", "S2", "S3"]);
@@ -107,8 +110,9 @@ test("the arrangement: scenes added from the palette, a block dragged, the song 
   // S2 dragged from the palette between S3 and S1
   await tl.locator('.tchip[data-add="1"]').dragTo(tl.locator('.tgap[data-at="1"]'));
   await expect(tl.locator(".tblock .tl")).toHaveText(["S3", "S2", "S1", "S2"]);
-  // its section picked on the timeline shows in the table: 2 repeats there make the block twice as long
-  await tl.locator('.tblock[data-section="1"]').click();
+  // its section picked on the timeline is edited there: 2 repeats make the block twice as long
+  const b1 = tl.locator('.tblock[data-section="1"]');
+  if (!/\bsel\b/.test(await b1.getAttribute("class") ?? "")) await b1.click();       // (the one just dropped is picked already)
   const w1 = (await tl.locator('.tblock[data-section="1"]').boundingBox())!.width;
   await ed.getByLabel("Section 2 repeats").fill("2");
   await ed.getByLabel("Section 2 repeats").dispatchEvent("change");

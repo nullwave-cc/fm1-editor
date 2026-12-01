@@ -50,8 +50,14 @@ test("the MOD page: eight slots, VIA, routes added, stacked, dragged, cleared, l
   const page = ed.locator('[data-viz="MOD"]');
   await expect(page).toHaveAttribute("data-slots", "8");
   await expect(page.locator(".slot")).toHaveCount(8);
-  await expect(page.locator('select[aria-label="mod 8 via"]')).toBeVisible();
+  await expect(page.locator('select[aria-label="mod 8 via"]')).toHaveCount(1);
   await expect(ed.getByTestId("mod-status")).toContainText("0 of 8 slots in use");
+  // the list is the routes in use: none yet; the grid a click away
+  await expect(page.locator(".slot:visible")).toHaveCount(0);
+  await expect(ed.getByTestId("no-routes")).toBeVisible();
+  await expect(page.locator(".mxwrap")).toBeHidden();
+  await page.locator('[data-act="show-grid"]').click();
+  await expect(page.locator(".mxwrap")).toBeVisible();
   // the sources down (with LFO2, MW, KEY), the targets across in families (the engine's values named)
   for (const s of ["ENV", "ENV2", "LFO", "LFO2", "VEL", "PRS", "MW", "KEY", "RND"]) await expect(page.locator(`.mc[data-src="${s}"][data-dst="CUT"]`)).toHaveCount(1);
   await expect(page.locator(".mx thead tr.fam th")).toHaveText(["", "Tone", "Pitch", "Level", "Mod", "FX", "Engine"]);
@@ -62,6 +68,8 @@ test("the MOD page: eight slots, VIA, routes added, stacked, dragged, cleared, l
   await expect.poll(() => slot(ed, 0)).toEqual([8, 1, 32, 0]);
   await expect(page.locator('.mc[data-src="MW"][data-dst="CUT"]')).toHaveClass(/on/);
   await expect(page.locator('.slot[data-slot="1"]')).toHaveClass(/sel/);
+  await expect(page.locator(".slot:visible")).toHaveCount(1);
+  await expect(ed.getByTestId("mod-count")).toHaveText(" · 1");            // (the routes in use, beside MOD in the list)
   // VIA from the list
   await page.locator('select[aria-label="mod 1 via"]').selectOption({ label: "VEL" });
   await expect.poll(async () => (await slot(ed, 0))[3]).toBe(1);
@@ -69,6 +77,8 @@ test("the MOD page: eight slots, VIA, routes added, stacked, dragged, cleared, l
 
   // two slots on one pairing stack: LFO -> PIT by a click (MOD 2), then MOD 3 set to the same in the list
   await page.locator('.mc[data-src="LFO"][data-dst="PIT"]').click();
+  await page.locator('[data-act="add-route"]').click();               // (Add a route opens the first free slot: MOD 3)
+  await expect(page.locator('select[aria-label="mod 3 source"]')).toBeFocused();
   await page.locator('select[aria-label="mod 3 source"]').selectOption({ label: "LFO" });
   await page.locator('select[aria-label="mod 3 target"]').selectOption({ label: "PIT" });
   await expect(page.locator('.mc[data-src="LFO"][data-dst="PIT"] .rt')).toHaveCount(2);
@@ -151,6 +161,7 @@ test("a preset with eight slots and VIA goes to the FM-1 and comes back the same
   for (const [k, v] of Object.entries(json.params)) expect(back.params[k], `id ${k}`).toBe(v);
   // the page shows it: the LFO2 -> PIT cell with MW, and slot 7's VIA
   await ed.locator('.groups [data-group="mod"]').click();
+  await expect(ed.locator('.slot:visible')).toHaveCount(7);            // (the seven in use)
   await expect(ed.locator('.mc[data-src="LFO2"][data-dst="PIT"] .via')).toHaveText("MW");
   await expect(ed.locator('select[aria-label="mod 7 via"]')).toHaveValue("2");
 });
@@ -161,6 +172,7 @@ test("LFO 2 and the curves: drawn, in Hz and ms, the loop shown", async ({ conte
   await ed.locator('.groups [data-group="lfo"]').click();
   await expect(ed.locator('.groups [data-group="lfo2"]')).toHaveText("LFO 2");
   await expect(ed.getByTestId("lfo1-readout")).toContainText("1.02 Hz");          // (NORM: 0.05 x 2^(61/14))
+  await ed.getByRole("button", { name: "Next page of knobs" }).click();   // (RANGE: the second page of knobs)
   await ed.locator('select[data-id="126"]').selectOption({ label: "WIDE" });
   await expect(ed.getByTestId("lfo1-readout")).toContainText("1.14 Hz");          // (WIDE: 0.01 x 2^(61/8.92))
   await ed.locator('.groups [data-group="lfo2"]').click();
@@ -180,6 +192,7 @@ test("LFO 2 and the curves: drawn, in Hz and ms, the loop shown", async ({ conte
   await ed.locator('.groups [data-group="env"]').click();
   await expect(ed.locator('[data-viz="ENV 2"] [data-loop="on"]')).toHaveCount(1);
   await expect(ed.locator('[data-viz="ENV 2"] .cap')).toContainText("CURVE 20");
+  await ed.getByRole("button", { name: "Next page of knobs" }).click();   // (E2 LOOP: the second page of knobs)
   await ed.locator('select[data-id="129"]').selectOption({ label: "OFF" });
   await expect(ed.locator('[data-viz="ENV 2"] [data-loop="on"]')).toHaveCount(0);
 });
@@ -200,6 +213,7 @@ test("a firmware without editor_mod: four slots, one LFO, the rest greyed with w
   });
   await ed.locator('.groups [data-group="mod"]').click();
   const page = ed.locator('[data-viz="MOD"]');
+  await page.locator('[data-act="show-grid"]').click();
   await expect(page).toHaveAttribute("data-slots", "4");
   await expect(page.locator(".slot")).toHaveCount(4);
   await expect(page.locator('select[aria-label="mod 1 via"]')).toHaveCount(0);

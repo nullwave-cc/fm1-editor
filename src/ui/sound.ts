@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 nullwave contributors
-// The Sound tab, built entirely from the FM-1's own descriptions (0x62): one group open at a time (osc, filter, env,
-// lfo, fx, mod), its parameters as knobs and lists, the oscillator's live drawing (WAVEFORM, SHAPE NOW), the
-// envelopes, the LFOs and the filter as drawings you drag (modviz.ts), and the mod slots as a matrix of sources by
-// targets over the slot list (modmatrix.ts). The open group's page of knobs is the FM-1's focus.
+// The Sound tab, built entirely from the FM-1's own descriptions (0x62): the groups in a list on the left (osc,
+// filter, env, lfo, lfo 2, fx, mod), one open at a time; its drawing (the oscillator's live wave, the envelopes, the
+// LFOs and the filter as drawings you drag, modviz.ts), then the one page of eight knobs the FM-1's knobs have (K1-K8),
+// paged as SELECT pages them on the FM-1. MOD is the routes in use, with the matrix of sources by targets a click
+// away (modmatrix.ts). The open group's page of knobs is the FM-1's focus.
 import { chipWave, ID_ENGINE, ID_SHAPE_NOW, ID_WAVEFORM, isModId, modIds, SP, wave, WAVEFORMS, type Param } from "../protocol";
 import { h, s } from "./dom";
 import { GROUP_TITLE, type Editor } from "./editor";
 import { knob } from "./knob";
-import { modMatrix } from "./modmatrix";
+import { modMatrix, route, slotCount, used } from "./modmatrix";
 import { envViz, filterViz, lfoViz, type Viz } from "./modviz";
 import { onboarding } from "./needs";
 
+/** a group's name as a heading */
+const GROUP_NAME: Record<string, string> = { osc: "Oscillator", filter: "Filter", env: "Envelopes", lfo: "LFO", lfo2: "LFO 2", fx: "Effects", mod: "Modulation" };
 const ENV1 = [SP.ATK, SP.DEC, SP.SUS, SP.REL], ENV2 = [SP.E2_ATK, SP.E2_DEC, SP.E2_SUS, SP.E2_REL];
 const text = (p: Param, v: number) => (p.type === "enum" ? p.labels[v - p.min] ?? String(v) : `${v}${p.unit ? ` ${p.unit}` : ""}`);
 
@@ -89,23 +92,16 @@ export function sound(ed: Editor): HTMLElement {
    *  K5..K8) a page, the page on the FM-1's knobs marked; then what no page holds; then the read-only values as text */
   const bank = (ps: Param[]): HTMLElement[] => {
     const pages = ed.pages(ed.group).filter((pg) => pg.length), out: HTMLElement[] = [];
-    const onPages = new Set(pages.flat());
-    pages.forEach((ids, pi) => {
-      const current = pi === ed.page;
-      const head = h("div", { class: "bankhead" },
-        h("span", { class: "t" }, pages.length > 1 ? `KNOBS · PAGE ${pi + 1} OF ${pages.length}` : "KNOBS"),
-        current && ed.canFollow ? h("span", { class: "on" }, ed.following ? "on the FM-1's knobs" : "the FM-1's page when it follows")
-          : ed.canFollow ? h("button", { class: "btn small", type: "button", "data-act": "to-fm1", onclick: () => ed.setPage(pi) }, "Put on the FM-1's knobs") : "");
-      const cells = ids.map((id, k) => {
-        const p = ed.byId.get(id);
-        if (!p) return blank(k, current, "not used");
-        if (p.id === ID_ENGINE) return blank(k, current, "ENGINE");
-        if (unused(p)) return blank(k, current, "not used");
-        // (K numbers on the page the FM-1's knobs have; the other pages' positions read from their order)
-        return control(p, current ? k : -1);
-      });
-      out.push(h("div", { class: `bank${current ? " current" : ""}`, "data-page": pi + 1 }, head, h("div", { class: "ctls k8" }, ...cells)));
+    const pi = Math.min(ed.page, Math.max(0, pages.length - 1)), ids = pages[pi] ?? [];
+    const cells = ids.map((id, k) => {
+      const p = ed.byId.get(id);
+      if (!p) return blank(k, true, "not used");
+      if (p.id === ID_ENGINE) return blank(k, true, "ENGINE");
+      if (unused(p)) return blank(k, true, "not used");
+      return control(p, k);
     });
+    out.push(h("div", { class: "bank current", "data-page": pi + 1 }, h("div", { class: "ctls k8" }, ...cells)));
+    const onPages = new Set(pages.flat());
     const more = ps.filter((p) => !onPages.has(p.id) && !p.readonly && p.id !== ID_ENGINE && !unused(p));
     if (more.length) out.push(h("div", { class: "bank" }, h("div", { class: "bankhead" }, h("span", { class: "t" }, "MORE")), h("div", { class: "ctls k8" }, ...more.map((p) => control(p, -1)))));
     const ro = ps.filter((p) => p.readonly);
@@ -121,15 +117,17 @@ export function sound(ed: Editor): HTMLElement {
     "Every knob of the selected channel shows here, live both ways, with envelopes, the LFO, the filter and the modulation as drawings you drag; the FM-1's own knobs follow the panel you open.");
 
   const knobsBar = (): HTMLElement => {
-    const pages = ed.pages(ed.group), focus = ed.focusIds();
-    const status = !ed.canFollow ? (ed.level === "sound" ? "This firmware (editor=nullwave/1) has no follow: the FM-1's knobs keep their own pages." : "The follow is off (Settings).")
-      : ed.following ? "" : "The FM-1 isn't on its EDITOR page.";
+    const pages = ed.pages(ed.group).filter((pg) => pg.length), n = Math.max(1, pages.length), focus = ed.focusIds();
+    const status = !ed.canFollow ? (ed.level === "sound" ? "This firmware (editor=nullwave/1) has no follow: the FM-1's knobs keep their own pages." : "The follow is off (FM-1 tab, Editor).")
+      : ed.following ? `On the FM-1's knobs${focus.length > 4 ? " · K1–K4, SELECT for K5–K8" : ""}` : "The FM-1 isn't on its EDITOR page.";
     return h("div", { class: "knobsbar", "data-testid": "knobsbar" },
-      ed.canFollow ? h("span", {}, "FM-1 knobs: ", h("b", {}, ed.focusTitle()), focus.length > 4 ? " · K1–K4, SELECT for K5–K8" : "") : "",
-      pages.length > 1 ? h("span", { class: "pg" },
+      h("span", { class: "pg" },
         h("button", { class: "btn small", type: "button", "aria-label": "Previous page of knobs", disabled: ed.page === 0, onclick: () => ed.setPage(ed.page - 1) }, "‹"),
-        h("button", { class: "btn small", type: "button", "aria-label": "Next page of knobs", disabled: ed.page >= pages.length - 1, onclick: () => ed.setPage(ed.page + 1) }, "›")) : "",
-      status ? h("span", {}, status) : "",
+        h("span", { class: "pn" }, `Page ${Math.min(ed.page, n - 1) + 1} of ${n}`),
+        h("button", { class: "btn small", type: "button", "aria-label": "Next page of knobs", disabled: ed.page >= n - 1, onclick: () => ed.setPage(ed.page + 1) }, "›")),
+      ed.canFollow ? h("span", { class: "ft" }, "FM-1 knobs: ", h("b", {}, ed.focusTitle())) : "",
+      h("span", { class: "grow" }),
+      h("span", {}, status),
       ed.canFollow && !ed.following ? h("button", { class: "btn small", type: "button", onclick: () => ed.sendFocus() }, "Follow again") : "");
   };
   // what the panel shows: a focus that changes nothing of it redraws only the knobs' bar (a full redraw would take
@@ -146,16 +144,21 @@ export function sound(ed: Editor): HTMLElement {
     if (!ed.fm1) { root.replaceChildren(empty()); return; }
     if (!ed.canSound) {
       root.replaceChildren(h("div", { class: "needs" }, h("div", { class: "kicker" }, "Needs ", h("b", {}, "nullwave firmware")),
-        h("p", {}, ed.fm1.support?.why || "This firmware has no nullwave editor."), h("p", {}, "The Library tab still keeps its files.")));
+        h("p", {}, ed.fm1.support?.why || "This firmware has no nullwave editor."), h("p", {}, "The FM-1 tab still keeps its files.")));
       return;
     }
     if (!ed.params.length) { root.replaceChildren(h("p", { class: "lead" }, ed.busy ? `${ed.busy}…` : "Reading the channel…")); return; }
     const groups = ed.groupNames();
-    const gbar = h("div", { class: "groups", role: "tablist", "aria-label": "Groups" }, ...groups.map((g) =>
-      h("button", { type: "button", role: "tab", "aria-selected": String(g === ed.group), "data-group": g, onclick: () => ed.openGroup(g) }, GROUP_TITLE[g] ?? g)));
+    const routes = slotCount(ed) ? Array.from({ length: slotCount(ed) }, (_, n) => route(ed, n)).filter(used).length : 0;
+    const gbar = h("div", { class: "groups gside", role: "tablist", "aria-label": "Groups", "aria-orientation": "vertical" }, ...groups.map((g) =>
+      h("button", { type: "button", role: "tab", "aria-selected": String(g === ed.group), "data-group": g, onclick: () => ed.openGroup(g) },
+        GROUP_TITLE[g] ?? g, g === "mod" && routes ? h("span", { class: "c", "data-testid": "mod-count" }, ` · ${routes}`) : "")));
     const focus = ed.focusIds();
     const kbar = knobsBar();
-    const parts: HTMLElement[] = [gbar, kbar];
+    const ch = ed.channel, sname = (ed.names[ch] ?? "").trim(), eng = ed.engineName(ch);
+    const ghead = h("div", { class: "ghead" }, h("h2", {}, GROUP_NAME[ed.group] ?? GROUP_TITLE[ed.group] ?? ed.group),
+      h("span", { class: "sum" }, [`CH ${ch + 1}`, sname, eng].filter(Boolean).join(" · ")));
+    const parts: HTMLElement[] = [ghead];
     const ps = ed.inGroup(ed.group);
     if (ed.group === "osc") {
       const eng = ed.byId.get(ID_ENGINE);
@@ -177,7 +180,9 @@ export function sound(ed: Editor): HTMLElement {
     }
     if (ed.group === "lfo2" && ed.byId.has(SP.L2_RATE) && ed.byId.has(SP.L2_WAVE)) viz(lfoViz(ed, 2));
     if (ed.group === "filter" && ed.byId.has(SP.FLT) && ed.byId.has(SP.CUT)) viz(filterViz(ed));
+    if (ed.group !== "mod") parts.push(kbar);
     if (ed.group === "mod") {
+      parts.push(kbar);
       if (modIds(0).every((id) => ed.byId.has(id))) viz(modMatrix(ed, focus));
       // (anything else the FM-1 puts in its mod group, as knobs)
       const rest = ps.filter((p) => !isModId(p.id));
@@ -185,7 +190,7 @@ export function sound(ed: Editor): HTMLElement {
     } else {
       parts.push(...bank(ps));
     }
-    root.replaceChildren(...parts);
+    root.replaceChildren(gbar, h("div", { class: "smain", "data-group": ed.group }, ...parts));
     if (had && root.isConnected) {
       const again = [...root.querySelectorAll<HTMLElement | SVGElement>(`[data-id="${had}"] .knob, select[data-id="${had}"], input[data-id="${had}"], [data-id="${had}"] select`)]
         .find((e) => e.tagName === hadKind) ?? null;
@@ -193,6 +198,14 @@ export function sound(ed: Editor): HTMLElement {
     }
   };
 
+  /** the MOD group's count of routes in use, in the list on the left */
+  const modCount = () => {
+    const b = root.querySelector<HTMLElement>('.gside [data-group="mod"]');
+    if (!b || !slotCount(ed)) return;
+    const n = Array.from({ length: slotCount(ed) }, (_, k) => route(ed, k)).filter(used).length;
+    b.querySelector(".c")?.remove();
+    if (n) b.append(h("span", { class: "c", "data-testid": "mod-count" }, ` · ${n}`));
+  };
   const flash = (id: number) => {
     const el = root.querySelector(`.ctl[data-id="${id}"]`);
     if (!el) return;
@@ -211,6 +224,7 @@ export function sound(ed: Editor): HTMLElement {
       for (const id of ids) { const v = ed.values.get(id); if (v !== undefined) updaters.get(id)?.(v); }
       for (const d of drawings) if (ids.some((id) => d.ids.includes(id))) d.draw();
       ids.filter((id) => id !== ID_SHAPE_NOW && id !== ID_WAVEFORM).slice(0, 3).forEach(flash);
+      if (ids.some(isModId)) modCount();
     }
   });
   render();

@@ -18,6 +18,7 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     trace: "off",
     ...devices["Desktop Chrome"],
+    viewport: { width: 1440, height: 900 },          // (the editor's own size: every view one screen)
     launchOptions: { args: ["--autoplay-policy=no-user-gesture-required"] },
   },
   webServer: { command: "npm run dev", url: `http://localhost:${PORT}${process.env.BASE || "/fm1/editor/"}`, reuseExistingServer: !process.env.NW_RELEASE, timeout: 60_000 },

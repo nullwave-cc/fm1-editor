@@ -15,15 +15,23 @@ async function drag(ed: Page, sel: string, dx: number, dy: number) {
   await ed.mouse.up();
 }
 
-test("without an FM-1: each tab says what it does and offers the two ways in", async ({ page }) => {
+test("without an FM-1: one welcome for Sound, Pattern and Song, with the two ways in; the Library still browses", async ({ page }) => {
   await page.goto(EDITOR);
-  for (const t of ["Sound", "Pattern", "Song", "Library"]) {
+  for (const t of ["Sound", "Pattern", "Song"]) {
     await page.getByRole("tab", { name: t }).click();
-    const o = page.locator(`#panel-${t.toLowerCase()} [data-testid="onboarding"]`);
+    const o = page.locator('.hellopanel [data-testid="onboarding"]');
     await expect(o).toBeVisible();
+    await expect(page.locator('[data-testid="onboarding"]:visible')).toHaveCount(1);   // (one, not one a tab)
     await expect(o.locator('[data-act="hello-connect"]')).toHaveText("Connect your FM-1");
     await expect(o.locator('[data-act="hello-emulator"]')).toHaveAttribute("href", "/fm1/emulator/");
   }
+  await page.getByRole("tab", { name: "Library" }).click();
+  await expect(page.locator(".hellopanel")).toBeHidden();
+  await page.locator('[data-source="factory"]').click();
+  await expect(page.locator(".btable tbody tr[data-sound]").first()).toBeVisible();
+  await page.getByRole("tab", { name: "FM-1" }).click();
+  await page.locator('[data-part="editor"]').click();
+  await expect(page.locator("#set-follow")).toBeVisible();
 });
 
 test("the drawings you drag: envelope, filter, LFO, the modulation grid", async ({ context }) => {
@@ -64,6 +72,7 @@ test("the drawings you drag: envelope, filter, LFO, the modulation grid", async 
 
   // MOD: LFO -> PIT dragged up takes a free slot (81..92: SRC, DEST, AMT a slot) with a positive amount
   await ed.locator('.groups [data-group="mod"]').click();
+  await ed.locator('[data-act="show-grid"]').click();                 // (the grid a click away)
   const cell = ed.locator('.mc[data-src="LFO"][data-dst="PIT"]');
   await drag(ed, '.mc[data-src="LFO"][data-dst="PIT"]', 0, -30);
   await expect(cell).toHaveClass(/on/);

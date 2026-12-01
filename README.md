@@ -20,24 +20,29 @@ firmware's browser emulator open in another tab of the same site, and:
 - edits patterns on a piano roll: the whole pattern on a keyboard (a drum channel on its kit's lanes), notes drawn,
   moved and lengthened with the mouse, a velocity lane, the playhead while the FM-1 plays, and a pattern picker; or a
   bar at a time on the step grid;
-- edits the sixteen scenes and the song: an arrangement timeline of sections (scenes dragged in from a palette and
-  around, each as long as its bars and repeats, with the pattern each channel plays), and the chain as a table;
-- loads a whole song from a file (`nullwave-song`: tempo, sounds, patterns, scenes, sections) in one go;
-- loads the FM-1's factory sounds and user slots on a channel, also while it plays;
-- lists the FM-1's files by kind: download, upload, delete, back up all into one zip, restore only what changed;
+- edits the sixteen scenes and the song: the scenes in a grid of eight by two, the picked one edited in a panel
+  beside it, and an arrangement timeline of sections (scenes dragged in from a palette and around, each as long as
+  its bars and repeats, with the pattern each channel plays; the picked one's scene, bars and repeats set right there);
+- opens any file from one Open file button in the top bar, told by what it is: a song (`nullwave-song`: tempo, sounds,
+  patterns, scenes, sections, loaded in one go), a sound pack, a sound or preset, a backup;
+- has one Library for every sound: the FM-1's factory sounds, the sound packs, your presets kept in the browser and
+  the FM-1's user slots, filtered by where they come from and by type, searched, a page at a time; a selected sound
+  loads on the selected channel (also while the FM-1 plays), goes into a user slot, into a pack of your own or your
+  presets, or out as `.fm1sound.json`;
+- has an FM-1 tab: its settings (key, MIDI, clock), backup into one zip and restore of only what changed, its files by
+  kind (download, upload, delete), its diagnostics, the editor's own settings, and what this FM-1 and the editor are;
 - keeps presets: imports them as JSON (the fm1 repo's `presets/` format), as `.fm1sound.json` files (the
   [FM-1 sounds standard](https://github.com/nullwave-cc/fm1-sounds-standard)) and as DX7 `.syx` voices and banks (FM6
   sounds); exports a preset, or the selected channel's sound, as `.fm1sound.json` (exact for nullwave, with a DX7 voice
   for FM6 and a description in real units for other firmwares); plays one on a channel, keeps one in a user slot;
-- lists the FM-1's own factory sounds, every engine's, by engine or by type with a search (shown without an FM-1
-  too): play one on any channel, load ticked ones on channels 1–6, or put a new song's default sounds back;
+- lists the FM-1's own factory sounds, every engine's, by type with a search (shown without an FM-1 too): play one on
+  the selected channel, load ticked ones on channels 1–6, or put a new song's default sounds back;
 - lists the soundbank's FM-1 sound packs, in the FM-1 sounds standard (or a file opened from the computer: a `.fm1pack`,
-  a pack's JSON from before the standard, a `.fm1sound.json`, a DX7 `.syx`): play any sound on a channel, add
-  it to your presets, or send the whole pack, or only the sounds ticked, into the FM-1's user slots, each in its own
-  slot, and if asked load them on channels 1–6. It reads the user slots first and says which ones it replaces.
-  The sounds show by pack or by type across every pack (bass, motion, lead, keys, pad, drums, texture, drone, hit,
-  fx), with a search; a sound goes to its own user slot (the soundbank's packs share the slots by type). A pack
-  exports as a `.fm1pack`.
+  a pack's JSON from before the standard, a `.fm1sound.json`, a DX7 `.syx`), a card each: play any sound on a
+  channel, add it to your presets, and send one pack whole, every pack at once (each to its own block of user slots),
+  or the sounds ticked across the packs, and if asked load them on channels 1–6. It reads the user slots first and
+  says which ones it replaces. Packs of your own are made right there (a name, a start slot, sounds added from any
+  source), kept in the browser, and sent or exported like the others. A pack exports as a `.fm1pack`.
 
 It never sends a firmware update; the installer does that. Anything that writes the FM-1's flash asks first.
 
@@ -69,7 +74,7 @@ npm run build      # dist/, for /fm1/editor/ (BASE=/other/ to change)
 ```
 
 `EDITOR_VERSION` and `FM1_VERSION` stamp the editor's version (else package.json's) and the firmware it goes with
-into the build (Settings, About). `SOUNDBANK_URL` is where a build reads the sound packs (the soundbank's root, ending
+into the build (FM-1 tab, About). `SOUNDBANK_URL` is where a build reads the sound packs (the soundbank's root, ending
 in `/`; by default its 1.5.0 release on raw.githubusercontent.com, which allows any origin). `FM1_EMU` names the emulator the dev server and the end-to-end tests use, `NW_PORT` the dev server's port
 (default 5178).
 

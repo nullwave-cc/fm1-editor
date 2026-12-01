@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 nullwave contributors
-// The Song tab (0x72 SONG + SCENES): the sixteen scenes (a pattern, mute, solo and level a channel) read and written,
-// and the song's chain of sections (a scene, its bars, its repeats) with what happens at its END; scenes launched
-// and LOOP / SONG mode switched (0x70 LAUNCH, MODE). Writing the song waits during SONG REC.
+// The Song tab (0x72 SONG + SCENES): the sixteen scenes in a grid of eight by two (click one to edit it in the panel
+// on the right: a pattern, mute, solo and level a channel; its ▶ launches it), and the song as a timeline of sections
+// edited where they are (drag to reorder, the picked one's scene, bars and repeats under the track, what happens at
+// its END); LOOP / SONG mode switched (0x70 LAUNCH, MODE). Writing the song waits during SONG REC. A song file comes in
+// by the top bar's Open file (open.ts).
 import { CMD, END, MODE, parseSongJson, SCENES, sendSong, SONG_MAX, songSteps, TR, ViewError, type Scene, type Song, type SongFile, type SongStep } from "../protocol";
-import { confirmWrite, h, pickFiles } from "./dom";
+import { confirmWrite, h } from "./dom";
+import { openers } from "./open";
 import { readSoundbank } from "./packs";
-import { needsFirmware, onboarding } from "./needs";
+import { needsFirmware } from "./needs";
 import type { Editor } from "./editor";
 
 const sceneLabel = (n: number) => `S${n + 1}`;
@@ -61,11 +64,10 @@ export function song(ed: Editor): HTMLElement {
   // ------------------------------------------------------------ a song file
   const prog = h("progress", { max: 1, value: 0, hidden: true });
   let sending = false;
-  const openSong = async () => {
+  const openSong = async (file: File) => {
     const fm1 = ed.fm1;
-    if (!fm1 || sending) return;
-    const [file] = await pickFiles(".json,application/json");
-    if (!file) return;
+    if (!fm1) { ed.log(`${file.name}: connect the FM-1 first, then open the song`, true); return; }
+    if (sending) return;
     let sf: SongFile;
     try { sf = parseSongJson(await file.text()); } catch (e) { say(`${file.name}: ${(e as Error).message}`, true); render(); return; }
     if (ed.fm && ed.fm.transport & TR.PLAYING) { say("the FM-1 is playing: stop it first, then open the song", true); render(); return; }
@@ -94,6 +96,8 @@ export function song(ed: Editor): HTMLElement {
       await ed.loadChannel(ed.channel, { focus: true });
     }
   };
+
+  openers.song = openSong;
 
   const sceneGrid = () => {
     const st = ed.fm;
@@ -136,44 +140,6 @@ export function song(ed: Editor): HTMLElement {
       h("table", { class: "matrix" }, h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, "PATTERN"), h("th", {}, "MUTE"), h("th", {}, "SOLO"), h("th", { colspan: 2 }, "LEVEL"))),
         h("tbody", {}, ...rows)),
       h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "btn small", type: "button", "data-act": "write-scene", onclick: writeScene }, `Write scene ${sel + 1}`)));
-  };
-
-  const chainEditor = () => {
-    const songRec = !!ed.fm && (ed.fm.transport & TR.SONG_REC) !== 0;
-    const set = (k: number, p: Partial<SongStep>) => { chain[k] = { ...chain[k], ...p }; chainDirty = true; render(); };
-    const num = (label: string, v: number, min: number, max: number, f: (x: number) => void) => {
-      const i = h("input", { type: "number", min, max, value: v, class: "num", "aria-label": label });
-      i.addEventListener("change", () => f(Math.max(min, Math.min(max, Math.round(Number(i.value) || 0)))));
-      return i;
-    };
-    const rows = chain.map((s, k) => {
-      const sc = h("select", { "aria-label": `Section ${k + 1} scene` }, ...Array.from({ length: SCENES }, (_, n) => h("option", { value: n }, sceneLabel(n))));
-      sc.value = String(s.scene);
-      sc.addEventListener("change", () => set(k, { scene: Number(sc.value) }));
-      const now = ed.fm?.section === k && (ed.fm.transport & TR.SONG) !== 0;
-      return h("tr", { class: `${now ? "k" : ""}${k === picked ? " picked" : ""}`, "data-section": k }, h("td", { class: "n" }, String(k + 1)), h("td", {}, sc),
-        h("td", {}, num(`Section ${k + 1} bars`, s.bars, 0, 64, (x) => set(k, { bars: x }))),
-        h("td", {}, num(`Section ${k + 1} repeats`, s.repeats, 1, 16, (x) => set(k, { repeats: x }))),
-        h("td", { class: "acts" }, h("div", { class: "row" },
-          h("button", { class: "btn small", type: "button", "aria-label": "Move up", disabled: k === 0, onclick: () => { [chain[k - 1], chain[k]] = [chain[k], chain[k - 1]]; chainDirty = true; render(); } }, "↑"),
-          h("button", { class: "btn small", type: "button", "aria-label": "Move down", disabled: k === chain.length - 1, onclick: () => { [chain[k + 1], chain[k]] = [chain[k], chain[k + 1]]; chainDirty = true; render(); } }, "↓"),
-          h("button", { class: "btn small warn", type: "button", onclick: () => { chain.splice(k, 1); chainDirty = true; render(); } }, "Remove"))));
-    });
-    const endSel = h("select", { "aria-label": "At the end", "data-testid": "song-end" }, h("option", { value: END.LOOP }, "LOOP"), h("option", { value: END.STOP }, "STOP"));
-    endSel.value = String(end);
-    endSel.addEventListener("change", () => { end = Number(endSel.value); chainDirty = true; render(); });
-    return h("div", { class: "chain" },
-      h("h3", {}, `The song · ${sng?.mode === 1 ? "SONG mode" : "LOOP mode"}${songRec ? " · SONG REC" : ""}`),
-      h("table", { class: "matrix" }, h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, "SCENE"), h("th", {}, "BARS"), h("th", {}, "REPEATS"), h("th", {}, ""))),
-        h("tbody", {}, ...rows)),
-      chain.length ? "" : h("p", { style: "margin-top:8px" }, "No sections: the scenes play as they are launched."),
-      h("div", { class: "row", style: "margin-top:12px" },
-        h("button", { class: "btn small", type: "button", "data-act": "add-section", disabled: chain.length >= SONG_MAX,
-          onclick: () => { chain.push({ scene: sel, bars: 0, repeats: 1 }); chainDirty = true; render(); } }, `Add ${sceneLabel(sel)}`),
-        h("label", { class: "opt" }, "At the end", endSel),
-        h("button", { class: `btn small${chainDirty ? " solid" : ""}`, type: "button", "data-act": "write-song", disabled: songRec, title: songRec ? "busy: SONG REC" : "", onclick: writeSong }, "Write the song"),
-        chainDirty ? h("button", { class: "btn small", type: "button", onclick: () => { chainDirty = false; load(); } }, "Undo changes") : ""),
-      h("p", { class: "hint" }, "Bars 0: the scene's own length. ▶ launches a scene: at once when stopped, else at SCENE LAUNCH's point (Settings), as SAVE + a scene key on the FM-1."));
   };
 
   // ------------------------------------------------------------ the arrangement
@@ -228,12 +194,47 @@ export function song(ed: Editor): HTMLElement {
         return c;
       }));
     const total = chain.reduce((a, st) => a + Math.max(1, st.bars) * st.repeats, 0);
+    const songRec = !!ed.fm && (ed.fm.transport & TR.SONG_REC) !== 0;
+    const plus = h("button", { type: "button", class: "tadd", "data-act": "add-section", disabled: chain.length >= SONG_MAX, "aria-label": `Add ${sceneLabel(sel)} at the end`,
+      title: `Add ${sceneLabel(sel)} (the scene picked above) at the end`, onclick: () => { chain.push({ scene: sel, bars: 0, repeats: 1 }); picked = chain.length - 1; chainDirty = true; render(); } }, "+");
+    const endSel = h("select", { "aria-label": "At the end", "data-testid": "song-end" }, h("option", { value: END.LOOP }, "LOOP"), h("option", { value: END.STOP }, "STOP"));
+    endSel.value = String(end);
+    endSel.addEventListener("change", () => { end = Number(endSel.value); chainDirty = true; render(); });
     return h("div", { class: "timeline", "data-testid": "timeline" },
       h("div", { class: "row thead" }, h("h3", {}, "Arrangement"),
-        h("span", { class: "pill" }, `${chain.length} section${chain.length === 1 ? "" : "s"} · ${total} bar${total === 1 ? "" : "s"}${chainDirty ? " · not written" : ""}`)),
-      h("div", { class: "ttrack" }, chain.length ? h("div", { class: "trow" }, ...blocks)
-        : h("div", { class: "trow empty" }, gap(0), h("span", { class: "hint" }, "Drag a scene here, or click one below, to start the song."))),
+        h("span", { class: "pill" }, `${chain.length} section${chain.length === 1 ? "" : "s"} · ${total} bar${total === 1 ? "" : "s"}${chainDirty ? " · not written" : ""}`),
+        h("span", { class: "grow" }),
+        h("label", { class: "opt" }, "At the end", endSel),
+        chainDirty ? h("button", { class: "btn small", type: "button", onclick: () => { chainDirty = false; picked = null; load(); } }, "Undo changes") : "",
+        h("button", { class: `btn small${chainDirty ? " solid" : ""}`, type: "button", "data-act": "write-song", disabled: songRec, title: songRec ? "busy: SONG REC" : "", onclick: writeSong }, "Write the song")),
+      h("div", { class: "ttrack" }, chain.length ? h("div", { class: "trow" }, ...blocks, plus)
+        : h("div", { class: "trow empty" }, gap(0), plus, h("span", { class: "hint" }, `Drag a scene here, or + to add ${sceneLabel(sel)}, to start the song.`))),
+      sectionEditor(),
       palette);
+  };
+
+  /** the picked section, edited where it is: its scene, bars and repeats, moved or taken out */
+  const sectionEditor = () => {
+    if (picked === null || !chain[picked]) return h("p", { class: "hint tedit" }, "Click a section to set its scene, bars and repeats; drag it to move it. Bars 0: the scene's own length.");
+    const k = picked, s0 = chain[k];
+    const set = (p: Partial<SongStep>) => { chain[k] = { ...chain[k], ...p }; chainDirty = true; render(); };
+    const num = (label: string, v: number, min: number, max: number, f: (x: number) => void) => {
+      const i = h("input", { type: "number", min, max, value: v, class: "num", "aria-label": label });
+      i.addEventListener("change", () => f(Math.max(min, Math.min(max, Math.round(Number(i.value) || 0)))));
+      return i;
+    };
+    const sc = h("select", { "aria-label": `Section ${k + 1} scene` }, ...Array.from({ length: SCENES }, (_, n) => h("option", { value: n }, sceneLabel(n))));
+    sc.value = String(s0.scene);
+    sc.addEventListener("change", () => set({ scene: Number(sc.value) }));
+    const move = (d: number) => { const j = k + d; [chain[j], chain[k]] = [chain[k], chain[j]]; picked = j; chainDirty = true; render(); };
+    return h("div", { class: "row tedit", "data-section": k },
+      h("span", { class: "n" }, `Section ${k + 1}`),
+      h("label", { class: "opt" }, "Scene", sc),
+      h("label", { class: "opt" }, "Bars", num(`Section ${k + 1} bars`, s0.bars, 0, 64, (x) => set({ bars: x }))),
+      h("label", { class: "opt" }, "Repeats", num(`Section ${k + 1} repeats`, s0.repeats, 1, 16, (x) => set({ repeats: x }))),
+      h("button", { class: "btn small", type: "button", "aria-label": "Move earlier", disabled: k === 0, onclick: () => move(-1) }, "←"),
+      h("button", { class: "btn small", type: "button", "aria-label": "Move later", disabled: k === chain.length - 1, onclick: () => move(1) }, "→"),
+      h("button", { class: "btn small warn", type: "button", onclick: () => { chain.splice(k, 1); picked = null; chainDirty = true; render(); } }, "Remove"));
   };
 
   const modeSwitch = (st: NonNullable<typeof ed.fm>) => {
@@ -244,20 +245,25 @@ export function song(ed: Editor): HTMLElement {
   };
 
   const render = () => {
-    if (!ed.fm1) { root.replaceChildren(onboarding(ed, "Arrange your song.", "The scenes and the song's sections on a timeline you drag, and whole songs loaded from a file in one go.")); return; }
+    if (!ed.fm1) { root.replaceChildren(); return; }
     if (!ed.views) {
       root.replaceChildren(h("h2", {}, "Song"), needsFirmware(ed, "Editing scenes and the song", [CMD.STATE, CMD.SONG]));
       return;
     }
     if (!loaded) { root.replaceChildren(h("h2", {}, "Song"), h("p", { class: "lead" }, "Reading the scenes…")); return; }
     const st = ed.fm;
+    const songRec = !!st && (st.transport & TR.SONG_REC) !== 0;
+    const nowSec = st && st.transport & TR.SONG ? ` · section ${st.section === null ? "–" : st.section + 1} of ${st.sections}` : "";
     root.replaceChildren(
-      h("div", { class: "row phead" }, h("h2", {}, "Song"),
-        h("button", { class: "btn small", type: "button", "data-act": "open-song", disabled: sending, onclick: openSong, title: "Load a song file (.json): its tempo, sounds, patterns, scenes and sections" }, "Open a song file"),
-        st ? h("span", { class: "pill", "data-testid": "scene-now" }, `playing ${sceneLabel(st.scene)}${st.queued !== null ? ` · next ${sceneLabel(st.queued)}` : ""}`) : "",
-        st ? modeSwitch(st) : ""),
-      prog, sceneGrid(), timeline(), h("p", { class: `pstatus${msgErr ? " err" : ""}`, role: "status", "data-testid": "song-status" }, msg),
-      h("div", { class: "songcols" }, sceneEditor(), chainEditor()));
+      h("div", { class: "songmain" },
+        h("div", { class: "row phead" }, h("h2", {}, "Song"),
+          st ? h("span", { class: "pill", "data-testid": "scene-now" }, `playing ${sceneLabel(st.scene)}${st.queued !== null ? ` · next ${sceneLabel(st.queued)}` : ""}${nowSec}${songRec ? " · SONG REC" : ""}`) : "",
+          h("p", { class: `pstatus${msgErr ? " err" : ""}`, role: "status", "data-testid": "song-status" }, msg),
+          st ? modeSwitch(st) : ""),
+        prog,
+        h("div", { class: "row thead" }, h("h3", {}, "Scenes"), h("span", { class: "hint", style: "margin:0" }, "Click to edit, ▶ to launch")),
+        sceneGrid(), timeline()),
+      h("aside", { class: "songside" }, sceneEditor()));
   };
 
   let lastScene = "";

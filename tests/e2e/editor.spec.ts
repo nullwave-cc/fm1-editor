@@ -102,15 +102,19 @@ test("the editor drives the emulated FM-1", async ({ context }) => {
   await expect(ed.locator(".strip[data-ch='1']")).toHaveAttribute("aria-selected", "true");
   await expect.poll(() => ed.evaluate(() => (window as unknown as Ed).nwEditor.channel)).toBe(1);
 
-  // a preset: imported as JSON, sent to the FM-1 (played on channel 2), read back
-  await ed.getByRole("tab", { name: "Library" }).click();
+  // the FM-1 tab lists its files
+  await ed.getByRole("tab", { name: "FM-1" }).click();
+  await ed.locator('[data-part="files"]').click();
   await expect(ed.locator('tr[data-file="preset"]')).toBeVisible();
+  // a preset: opened with Open file (it goes to My presets), sent to the FM-1 (played on channel 2), read back
   const chooser = ed.waitForEvent("filechooser");
-  await ed.getByRole("button", { name: "Import", exact: true }).click();
+  await ed.getByTestId("topbar-open").click();
   await (await chooser).setFiles(PRESET);
+  await expect(ed.getByRole("tab", { name: "Library" })).toHaveAttribute("aria-selected", "true");
   const row = ed.locator('tr[data-preset="Wide pad"]');
   await expect(row).toBeVisible();
-  await row.getByRole("button", { name: "Send to FM-1" }).click();
+  await expect(row).toHaveAttribute("aria-selected", "true");          // (the sound opened is the one selected)
+  await ed.getByTestId("detail").locator('[data-act="load"]').click();
   await expect.poll(() => ed.evaluate(() => (window as unknown as { nwEditor: { logs: Array<{ text: string }> } }).nwEditor.logs.map((l) => l.text).join("\n")))
     .toContain("playing Wide pad on channel 2");
   const back = await ed.evaluate(() => (window as unknown as Ed).nwEditor.fm1.readPresetJson());
@@ -128,7 +132,8 @@ test("the editor drives the emulated FM-1", async ({ context }) => {
   await expect(ed.getByTestId("waveform")).toHaveText("SUPERSAW");
 
   // back up all: one zip
-  await ed.getByRole("tab", { name: "Library" }).click();
+  await ed.getByRole("tab", { name: "FM-1" }).click();
+  await ed.locator('[data-part="backup"]').click();
   const dl = ed.waitForEvent("download");
   await ed.locator('[data-act="backup"]').click();
   // named by the unit's identity, as the capability answer gives it (FM-1_248 and the build's digits)
@@ -155,7 +160,8 @@ test("the factory reset is never offered for writing", async ({ context }) => {
   await ed.goto(`${EDITOR}?emulator`);
   await ed.getByTestId("connect").click();
   await expect(ed.getByTestId("firmware")).toContainText("nullwave/3");
-  await ed.getByRole("tab", { name: "Library" }).click();
+  await ed.getByRole("tab", { name: "FM-1" }).click();
+  await ed.locator('[data-part="files"]').click();
   const row = ed.locator('tr[data-file="factory-reset"]');
   await expect(row).toBeVisible();
   await expect(row.locator('[data-act="upload"]')).toHaveCount(0);
@@ -169,8 +175,10 @@ test("restore sends only what changed; a preset kept in a user slot asks first",
   await ed.goto(`${EDITOR}?emulator`);
   await ed.getByTestId("connect").click();
   await expect(ed.getByTestId("firmware")).toContainText("nullwave/3");
-  await ed.getByRole("tab", { name: "Library" }).click();
+  await ed.getByRole("tab", { name: "FM-1" }).click();
+  await ed.locator('[data-part="files"]').click();
   await expect(ed.locator('tr[data-file="settings"]')).toBeVisible();
+  await ed.locator('[data-part="backup"]').click();
 
   const dl = ed.waitForEvent("download");
   await ed.locator('[data-act="backup"]').click();
@@ -180,15 +188,21 @@ test("restore sends only what changed; a preset kept in a user slot asks first",
   await ed.locator('[data-act="restore"]').click();
   await (await chooser).setFiles(zipPath);
   await logged(ed, /restore: nothing to send/);
+  // the same backup through the top bar's Open file: told a backup, restored from the FM-1 tab
+  await ed.getByRole("tab", { name: "Sound" }).click();
+  const again = ed.waitForEvent("filechooser");
+  await ed.getByTestId("topbar-open").click();
+  await (await again).setFiles(zipPath);
+  await expect(ed.getByRole("tab", { name: "FM-1" })).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => ed.evaluate(() => (window as unknown as { nwEditor: { logs: Array<{ text: string }> } }).nwEditor.logs.filter((l) => /restore: nothing to send/.test(l.text)).length)).toBe(2);
 
   const pick = ed.waitForEvent("filechooser");
-  await ed.getByRole("button", { name: "Import", exact: true }).click();
+  await ed.getByTestId("topbar-open").click();
   await (await pick).setFiles(PRESET);
-  await ed.locator("#store-slot").check();
-  await ed.locator("#slot").selectOption("31");
-  await ed.locator('tr[data-preset="Wide pad"]').getByRole("button", { name: "Send to FM-1" }).click();
+  await expect(ed.locator('tr[data-preset="Wide pad"]')).toHaveAttribute("aria-selected", "true");
+  await ed.getByTestId("detail").locator('[data-act="keep-slot"]').click();
   const dialog = ed.getByRole("dialog");
-  await expect(dialog).toContainText("USER 32");
+  await dialog.locator("#slot").selectOption("31");
   await dialog.getByRole("button", { name: "Keep it" }).click();
   await expect.poll(() => ed.evaluate(() => (window as unknown as { nwEditor: { logs: Array<{ text: string }> } }).nwEditor.logs.map((l) => l.text).join("\n")))
     .toContain("asked to keep it in USER 32");
@@ -280,21 +294,21 @@ test("the views: state, steps, scenes, the song, factory presets", async ({ cont
   await expect(ed.getByTestId("song-status")).toContainText("song written: 2 sections");
   expect(await views(ed, (v) => v.song())).toEqual({ end: 1, mode: 0, steps: [{ scene: 2, bars: 0, repeats: 1 }, { scene: 2, bars: 0, repeats: 3 }] });
 
-  // PRESETS: SUPER's SUPERSAW from the Library onto channel 1, then FM6's FM BASS from the strip's picker
+  // PRESETS: SUPER's SUPERSAW from the Library's factory sounds onto channel 1 (its ▶), then FM6's FM BASS (Load)
   await ed.getByRole("tab", { name: "Library" }).click();
-  await ed.getByTestId("preset-engine").selectOption("13");
-  await ed.locator('tr[data-factory="SUPERSAW"] [data-act="load"]').click();
+  await ed.locator('[data-source="factory"]').click();
+  await ed.getByTestId("library-search").fill("supersaw");
+  await ed.locator('tr[data-engine="SUPER"][data-sound="SUPERSAW"] [data-act="play"]').click();
   await expect(ed.locator(".strip[data-ch='0'] .eng")).toHaveText("SUPER");
   expect((await views(ed, (v) => v.state())).channels[0].engine).toBe(13);
   await ed.getByRole("tab", { name: "Sound" }).click();
   await expect(ed.locator('.ctl[data-name="ENGINE"] select')).toHaveValue("13");
-  const picker = ed.getByTestId("preset-picker");
-  await picker.selectOption({ label: "SUPERSAW" });
-  await expect(picker).toHaveValue("0:13:0");
-  await ed.evaluate(() => (window as unknown as { nwEditor: { loadPreset(c: number, k: number, e: number, i: number): Promise<void> } }).nwEditor.loadPreset(0, 0, 1, 2));
+  await ed.getByRole("tab", { name: "Library" }).click();
+  await ed.getByTestId("library-search").fill("fm bass");
+  await ed.locator('tr[data-engine="FM6"][data-sound="FM BASS"]').click();
+  await expect(ed.getByTestId("detail")).toHaveAttribute("data-sound", "FM BASS");
+  await ed.getByTestId("detail").locator('[data-act="load"]').click();
   await expect(ed.locator(".strip[data-ch='0'] .eng")).toHaveText("FM6");
-  await expect(picker).toHaveValue("0:1:2");
-  await picker.selectOption({ label: "FM BASS" });
   expect((await views(ed, (v) => v.state())).channels[0]).toMatchObject({ engine: 1, preset: 2 });
   expect(errors).toEqual([]);
 });
@@ -336,7 +350,8 @@ test("v3: transport from the editor, tempo, scenes launched, mode, globals, kit 
   await expect(tempo).toHaveAttribute("data-value", "128.5");
 
   // the FM-1's settings (globals): CLOCK USB disables the tempo; ROOT D set and read back
-  await ed.getByRole("tab", { name: "Settings" }).click();
+  await ed.getByRole("tab", { name: "FM-1" }).click();
+  await ed.locator('[data-part="settings"]').click();
   const clock = ed.locator('.ctl[data-name="CLOCK"] select');
   await clock.selectOption({ label: "USB" });
   await expect.poll(() => getParam(0xf020)).toBe(1);

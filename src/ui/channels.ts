@@ -2,9 +2,9 @@
 // Copyright (C) 2026 nullwave contributors
 // The six channel strips (a row of six tabs on a narrow screen). A strip selects its channel on the FM-1 through
 // FOCUS, so the FM-1's keys play what the editor shows. From 0x70 STATE: the engine, the sound's name, the level,
-// muted and soloed (set here too with firmware that takes them: STATE ops 7, 8), the pattern and the voices sounding. The selected strip has a preset picker (0x73): the engine's
-// factory sounds and the user slots in use, loaded as PRESETS on the FM-1 does, also while it plays.
-import { CHANNELS, CHF, ENGINES, KIND, slotLabel } from "../protocol";
+// muted and soloed (set here too with firmware that takes them: STATE ops 7, 8), the pattern and the voices sounding. A strip
+// shows and selects; sounds are loaded from the Library.
+import { CHANNELS, CHF, ENGINES } from "../protocol";
 import { FACTORY } from "../lib/factory";
 import { h } from "./dom";
 import { runs } from "./needs";
@@ -14,7 +14,6 @@ import type { Editor } from "./editor";
 export const MUTE_SOLO_FIRMWARE = "0.1.5";
 
 export function channels(ed: Editor): HTMLElement {
-  let pickFor = "";                       // what the picker was filled for (channel, engine)
   const strips = Array.from({ length: CHANNELS }, (_, ch) => {
     // (the sound's name, big; then the engine, and the channel's own name when it has one)
     const nm = h("span", { class: "nm" }, "—");
@@ -35,11 +34,6 @@ export function channels(ed: Editor): HTMLElement {
       sel, h("span", { class: "ms" }, m, s), pre, info, h("span", { class: "meter", "aria-hidden": "true" }, lvl));
     return { box, sel, nm, eng, role, pre, m, s, info, lvl };
   });
-  const pick = h("select", { class: "pick", "aria-label": "Preset", "data-testid": "preset-picker" });
-  pick.addEventListener("change", () => {
-    const [kind, engine, index] = pick.value.split(":").map(Number);
-    if (Number.isFinite(index)) ed.loadPreset(ed.channel, kind, engine, index);
-  });
   const note = h("p", { class: "note" });
   // (a click on M or S the FM-1 cannot take from here: said where the eye is, for a few seconds)
   let told = "", toldTimer: ReturnType<typeof setTimeout> | null = null;
@@ -50,28 +44,6 @@ export function channels(ed: Editor): HTMLElement {
     draw();
   };
   const box = h("nav", { class: "chans", role: "tablist", "aria-label": "Channels" }, ...strips.map((s) => s.box), note);
-
-  const fillPicker = async () => {
-    const st = ed.fm;
-    if (!ed.views || !st || !ed.fm1) { pick.remove(); pickFor = ""; return; }
-    const c = st.channels[ed.channel];
-    const strip = strips[ed.channel].box;
-    if (pick.parentElement !== strip) strip.append(pick);
-    const key = `${ed.channel}:${c.engine}`;
-    if (key !== pickFor) {
-      pickFor = key;
-      try {
-        const [fac, { user, packs }] = await Promise.all([ed.factory(c.engine), ed.slotInfo()]);
-        if (pickFor !== key) return;
-        const used = user.filter((u) => u.used);
-        pick.replaceChildren(h("option", { value: "", disabled: true }, "Preset…"),
-          h("optgroup", { label: "Factory" }, ...fac.map((p) => h("option", { value: `${KIND.FACTORY}:${c.engine}:${p.index}` }, p.name))),
-          ...(used.length ? [h("optgroup", { label: "User" }, ...used.map((u) => h("option", { value: `${KIND.USER}:${u.engine ?? 0}:${u.slot}` }, slotLabel(u, packs.get(u.slot), true))))] : []));
-      } catch (e) { pickFor = ""; ed.fail("reading the presets", e); return; }
-    }
-    pick.value = `${KIND.FACTORY}:${c.engine}:${c.preset}`;
-    if (pick.selectedIndex < 0) pick.value = "";
-  };
 
   const draw = () => {
     const on = !!ed.fm1 && ed.canSound;
@@ -118,13 +90,12 @@ export function channels(ed: Editor): HTMLElement {
       : ed.others ? "Another editor tab is connected to an FM-1 in this browser: the two pick channels over each other. Close the other one."
       : !ed.canSound ? "This firmware has no nullwave sound editing."
       : !ed.views ? `This FM-1 runs ${runs(ed)}: level, mute, solo and presets here need the newer firmware (editor=nullwave/3).`
-      : !ed.canFollow ? "The follow is off (Settings): the editor shows the FM-1's selected channel."
+      : !ed.canFollow ? "The follow is off (FM-1 tab, Editor): the editor shows the FM-1's selected channel."
       : "";
     note.hidden = !note.textContent;
     note.classList.toggle("warn", !!ed.fm1 && (ed.others > 0 || !!told));
-    fillPicker();
   };
-  ed.on((t) => { if (t === "presets") pickFor = ""; if (t === "channel" || t === "presets" || t === "conn" || t === "settings" || t === "params" || t === "state") draw(); });
+  ed.on((t) => { if (t === "channel" || t === "presets" || t === "conn" || t === "settings" || t === "params" || t === "state") draw(); });
   // M and S: the selected channel's mute and solo, from anywhere but a field being typed in
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !ed.canMuteSolo) return;

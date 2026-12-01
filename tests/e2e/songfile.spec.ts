@@ -29,7 +29,7 @@ test("a song file: tempo, sounds, patterns, scenes and sections sent; it plays",
   await expect(ed.getByTestId("firmware")).toContainText("nullwave/3");
   await ed.getByRole("tab", { name: "Song" }).click();
   const pick = ed.waitForEvent("filechooser");
-  await ed.locator('[data-act="open-song"]').click();
+  await ed.getByTestId("topbar-open").click();
   await (await pick).setFiles(SONG);
   const dialog = ed.getByRole("dialog");
   await expect(dialog).toContainText("Load Gunmetal Run?");

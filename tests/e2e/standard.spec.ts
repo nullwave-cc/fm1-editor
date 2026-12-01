@@ -27,6 +27,7 @@ async function open(context: import("@playwright/test").BrowserContext): Promise
   await ed.getByTestId("connect").click();
   await expect(ed.getByTestId("firmware")).toContainText("nullwave/3");
   await ed.getByRole("tab", { name: "Library" }).click();
+  await ed.locator('[data-source="packs"]').click();
   return ed;
 }
 const logs = (ed: Page) => ed.evaluate(() => (window as unknown as Ed).nwEditor.logs.map((l) => l.text).join("\n"));
@@ -66,9 +67,9 @@ async function check(ed: Page, v1raw: string, names: string[], slotOf: (name: st
 
 test("the soundbank's Gunmetal, in the standard: its FM6 sounds and a SUPER sound land as before", async ({ context }) => {
   const ed = await open(context);
-  const pack = ed.locator('.pack[data-pack="gunmetal"]');
-  await expect(pack.locator("tr[data-sound]")).toHaveCount(10);
-  await pack.locator('[data-act="send-pack"]').click();
+  await ed.locator('.packcard[data-pack="gunmetal"]').click();
+  await expect(ed.locator(".btable")).toHaveAttribute("data-total", "10");
+  await ed.locator('[data-act="send-pack"]').click();
   await ed.getByRole("dialog").getByRole("button", { name: "Send to the FM-1" }).click();
   await expect.poll(() => logs(ed), { timeout: 30_000 }).toMatch(/sent Gunmetal: USER 11–20, /);
   const slot: Record<string, number> = { "SCREAM GROWL": 10, WARHEAD: 18, "VOLTAGE SCREAM": 12 };
@@ -79,11 +80,12 @@ test("a .fm1pack file (Parallax): opened, sent, its FM6 sounds and a SUPER sound
   const ed = await open(context);
   const zip = packToZip(parsePackJson(v1("parallax")), { license: "MPL-2.0" });
   const pick = ed.waitForEvent("filechooser");
-  await ed.locator('[data-act="open-pack"]').click();
+  await ed.getByTestId("topbar-open").click();
   await (await pick).setFiles({ name: "parallax.fm1pack", mimeType: "application/zip", buffer: Buffer.from(zip) });
-  const pack = ed.locator('.pack[data-pack="parallax"]').filter({ has: ed.locator(".pill") });
-  await expect(pack.locator("tr[data-sound]")).toHaveCount(10);
-  await pack.locator('[data-act="send-pack"]').click();
+  // (told a pack, shown in the Library's packs as a card of its own, picked)
+  await expect(ed.locator('.packcard[data-pack="parallax"][data-from="file"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(ed.locator(".btable")).toHaveAttribute("data-total", "10");
+  await ed.locator('[data-act="send-pack"]').click();
   await ed.getByRole("dialog").getByRole("button", { name: "Send to the FM-1" }).click();
   await expect.poll(() => logs(ed), { timeout: 30_000 }).toMatch(/sent Parallax: USER 3, /);
   const slot: Record<string, number> = { "GLASS BELLS": 11, "HULL STRIKE": 26, "NEBULA LEAD": 8 };
@@ -93,12 +95,11 @@ test("a .fm1pack file (Parallax): opened, sent, its FM6 sounds and a SUPER sound
 test("a pack's sounds.json from before the standard (Rainlight) still opens and lands as before", async ({ context }) => {
   const ed = await open(context);
   const pick = ed.waitForEvent("filechooser");
-  await ed.locator('[data-act="open-pack"]').click();
+  await ed.getByTestId("topbar-open").click();
   await (await pick).setFiles({ name: "rainlight-sounds.json", mimeType: "application/json", buffer: Buffer.from(v1("rainlight")) });
-  const pack = ed.locator('.pack[data-pack="rainlight"]').filter({ has: ed.locator(".pill") });
-  await expect(pack.locator("tr[data-sound]")).toHaveCount(10);
-  await pack.getByRole("button", { name: "All", exact: true }).click();
-  await pack.locator('[data-act="send-pack"]').click();
+  await expect(ed.locator('.packcard[data-pack="rainlight"][data-from="file"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(ed.locator(".btable")).toHaveAttribute("data-total", "10");
+  await ed.locator('[data-act="send-pack"]').click();
   await ed.getByRole("dialog").getByRole("button", { name: "Send to the FM-1" }).click();
   await expect.poll(() => logs(ed), { timeout: 30_000 }).toMatch(/sent Rainlight: USER 1–10/);
   const order = parsePackJson(v1("rainlight")).sounds.map((s) => s.name);

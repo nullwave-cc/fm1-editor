@@ -6,8 +6,8 @@
 // cell to add the route to the first free slot, click a used one to pick its slot below, drag a cell up or down (or
 // the arrow keys) for the amount. Every change is a 0x62 set (ed.set), and the FM-1's own changes come back through
 // the watch. With editor_mod 2 the FM-1 has eight slots with VIA, LFO 2 and the new sources and targets; an older one
-// has four slots and the first seven of each: the rest is shown greyed, with what it needs. At a phone's width the
-// matrix steps aside and the slot list is the list of routes.
+// has four slots and the first seven of each: the rest is shown greyed, with what it needs. The list shows the routes
+// in use (and the free slot "Add a route" opens); the matrix is a click away (Show the grid), never on a phone.
 import { MOD_SLOTS, MOD_SLOTS_OLD, MOD_SOURCES, MOD_TARGETS, MT_E1, engineValueId, modIds, viaId, type Param } from "../protocol";
 import { h } from "./dom";
 import type { Editor } from "./editor";
@@ -26,6 +26,7 @@ export const TARGET_FAMILIES: Array<[string, number[]]> = [
 ];
 /** the amount a click on an empty cell starts a route at */
 export const ADD_AMT = 32;
+const GRID_KEY = "nullwave-editor-mod-grid";
 
 export interface Route { slot: number; src: number; dst: number; amt: number; via: number }
 
@@ -225,12 +226,26 @@ export function modMatrix(ed: Editor, focus: number[]): Viz {
     for (const c of [src, dst, amt, via].filter(Boolean) as HTMLElement[]) c.addEventListener("focus", () => { if (picked.get(ed) !== n) { picked.set(ed, n); draw(); } });
     rows.push({ el, src, dst, amt, out, via, clear });
   }
-  const add = h("button", { class: "btn small", type: "button", "data-act": "add-route", onclick: () => {
+  const add = h("button", { class: "btn small solid", type: "button", "data-act": "add-route", onclick: () => {
     const n = freeSlot(ed);
     if (n < 0) { note = fullText(); draw(); return; }
-    rows[n].el.classList.remove("spare");
+    adding = n;
+    draw();
     rows[n].src.focus();
   } }, "Add a route");
+  // the matrix, shown or not (kept in this browser)
+  let adding = -1;
+  const gridOn = () => { try { return localStorage.getItem(GRID_KEY) === "1"; } catch { return false; } };
+  const toggle = h("button", { class: "btn small", type: "button", "data-act": "show-grid", "aria-pressed": String(gridOn()), onclick: () => {
+    const on = !gridOn();
+    try { localStorage.setItem(GRID_KEY, on ? "1" : "0"); } catch { /* private window */ }
+    grid.hidden = !on;
+    toggle.setAttribute("aria-pressed", String(on));
+    toggle.textContent = on ? "Hide the grid" : "Show the grid";
+    draw();
+  } }, gridOn() ? "Hide the grid" : "Show the grid");
+  grid.hidden = !gridOn();
+  const none = h("p", { class: "hint", "data-testid": "no-routes" }, "No routes yet: Add a route, or Show the grid and click a cell.");
   const list = h("div", { class: `slots${hasVia ? " via" : ""}`, role: "table", "aria-label": "Mod slots" }, ...rows.map((r) => r.el));
 
   const older = count <= MOD_SLOTS_OLD
@@ -251,7 +266,6 @@ export function modMatrix(ed: Editor, focus: number[]): Viz {
         : on.length ? `${srcName(c.src)} → ${dstName(c.dst)}: ${on.map((r) => `MOD ${r.slot + 1} ${signed(r.amt)}${r.via ? ` via ${viaName(r.via)}` : ""}`).join(", ")}. Drag up or down or the arrow keys for the amount; click to pick the slot; Delete clears it.`
           : isFull ? fullText() : `${srcName(c.src)} → ${dstName(c.dst)}: click to add (${signed(ADD_AMT)}), or drag up or down.`;
     }
-    let spare = false;
     rows.forEach((r, n) => {
       const x = route(ed, n), on = used(x);
       if (document.activeElement !== r.src) r.src.value = String(x.src);
@@ -262,19 +276,20 @@ export function modMatrix(ed: Editor, focus: number[]): Viz {
       r.el.classList.toggle("free", !on);
       r.el.classList.toggle("sel", n === p);
       r.el.classList.toggle("k", modIdsWithVia(n).some((id) => focus.includes(id)));
-      // (on a phone the list is the routes: the used slots, and one free one to add to)
-      r.el.classList.toggle("spare", !on && spare);
-      if (!on) spare = true;
+      // (the list is the routes: the slots in use, and the free one Add a route opened)
+      if (on && adding === n) adding = -1;
+      r.el.classList.toggle("spare", !on && n !== adding);
       r.clear.disabled = !on && x.amt === 0 && x.via === 0 && x.src === 0 && x.dst === 0;
     });
     const n = rows.filter((_, k) => used(route(ed, k))).length;
     add.disabled = isFull;
-    say.textContent = note || `${n} of ${count} slots in use. Click a cell to add a route (or pick its slot), drag it up or down for the amount; the list below is what the FM-1 has.`;
+    none.hidden = n > 0 || adding >= 0;
+    say.textContent = note || `${n} of ${count} slots in use.${grid.hidden ? "" : " Click a cell to add a route (or pick its slot), drag it up or down for the amount."}`;
   }
   const modIdsWithVia = (n: number) => [...modIds(n), viaId(n)];
 
   const el = h("div", { class: "modmatrix", "data-viz": "MOD", "data-slots": count },
-    older, grid, say, h("div", { class: "slotshead" }, h("h3", {}, "Slots"), add), list);
+    older, h("div", { class: "slotshead" }, h("h3", {}, "Routes"), say, h("span", { class: "grow" }), toggle, add), grid, none, list);
   draw();
   const ids = Array.from({ length: count }, (_, n) => modIdsWithVia(n)).flat();
   return { el, ids, draw };

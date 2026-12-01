@@ -38,3 +38,19 @@ export function savePrints(firmware: string, add: Prints): void {
   all[firmware] = { ...(all[firmware] ?? {}), ...add };
   write(KEY.prints, all);
 }
+
+/** the packs made here (the Library's pack builder): a name, a description, where they start, their sounds */
+export interface MyPack { id: string; title: string; description: string; firstSlot: number; sounds: PresetJson[] }
+const PACKS_KEY = "nullwave-editor-my-packs";
+export function loadMyPacks(): MyPack[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(PACKS_KEY) || "[]") as MyPack[];
+    return Array.isArray(v) ? v.flatMap((p) => {
+      try {
+        return [{ id: String(p.id), title: String(p.title || "untitled"), description: String(p.description ?? ""), firstSlot: Number(p.firstSlot) || 41,
+          sounds: (p.sounds ?? []).map((s) => parsePresetJson(JSON.stringify(s))) }];
+      } catch { return []; }
+    }) : [];
+  } catch { return []; }
+}
+export const saveMyPacks = (list: MyPack[]): void => write(PACKS_KEY, list);

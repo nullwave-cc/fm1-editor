@@ -33,7 +33,7 @@ for (const pack of ["ochre", "gunmetal", "parallax", "rainlight"]) {
     await expect(ed.getByTestId("firmware")).toContainText("nullwave/3");
     await ed.getByRole("tab", { name: "Song" }).click();
     const pick = ed.waitForEvent("filechooser");
-    await ed.locator('[data-act="open-song"]').click();
+    await ed.getByTestId("topbar-open").click();
     await (await pick).setFiles(file);
     await ed.getByRole("dialog").getByRole("button", { name: "Load the song" }).click();
     await expect(ed.getByTestId("song-status")).toContainText(`${song.title} loaded: ${song.song.sections.length} sections`, { timeout: 120_000 });
