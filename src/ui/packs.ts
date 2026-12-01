@@ -31,7 +31,7 @@ export async function readSoundbank(base = SOUNDBANK_URL, get: typeof fetch = fe
   if (!r.ok) throw new Error(`index.json: ${r.status}`);
   const idx = (await r.json()) as { format?: string; packs?: IndexEntry[] };
   if (idx.format !== "nullwave-soundbank-index" || !Array.isArray(idx.packs)) throw new Error("index.json: not a soundbank index");
-  const std = (e: IndexEntry) => e.layout === "fm1pack";   // (the FM-1 sounds standard: pack.json and its sounds)
+  const std = (e: IndexEntry) => e.layout === "fm1pack";   // (nullwave's pack format: pack.json and its sounds)
   const wanted = idx.packs.filter((p) => p.used_by?.includes("fm1") && (!p.files || std(p) || p.files.includes("sounds.json")));
   const packs: Array<{ pack: Pack; raw: string }> = [], skipped: string[] = [];
   const text = async (path: string) => {
@@ -205,7 +205,7 @@ export class PackStore {
     this.changed();
   }
 
-  /** a pack as a .fm1pack (the FM-1 sounds standard): the soundbank's keep their licence and slots */
+  /** a pack as a .fm1pack (nullwave's pack format): the soundbank's keep their licence and slots */
   exportPack(s: Shown): void {
     const p = s.pack;
     if (!p.sounds.length) { this.ed.log(`${p.title} has no sounds yet`, true); return; }

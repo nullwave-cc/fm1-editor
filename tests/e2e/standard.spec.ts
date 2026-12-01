@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 nullwave contributors
-// The FM-1 sounds standard against the emulator: a pack of each kind sent to the user slots (the soundbank's, in the
+// nullwave's pack format against the emulator: a pack of each kind sent to the user slots (the soundbank's, in the
 // standard; a .fm1pack file; a pack's sounds.json from before the standard), then its FM6 sounds and a SUPER sound
 // loaded from their slots and read back: the same values as the pack from before the standard (nullwave-pack v1)
 // gives when sent itself.

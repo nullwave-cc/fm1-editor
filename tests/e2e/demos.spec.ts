@@ -16,7 +16,7 @@ for (const pack of ["ochre", "gunmetal", "parallax", "rainlight"]) {
     test.setTimeout(150_000);
     const file = fileURLToPath(new URL(`./fixtures/${pack}-demo.song.json`, import.meta.url));
     const song = JSON.parse(readFileSync(file, "utf8"));
-    // (the pack in the FM-1 sounds standard: each sound's name and engine in its native.nullwave block)
+    // (the pack in nullwave's pack format: each sound's name and engine in its native.nullwave block)
     const dir = `${BANK}/packs/fm1-${pack}`;
     const sounds = (JSON.parse(readFileSync(`${dir}/pack.json`, "utf8")).sounds as string[])
       .map((f) => JSON.parse(readFileSync(`${dir}/${f}`, "utf8")).native.nullwave as { name: string; engine: string });

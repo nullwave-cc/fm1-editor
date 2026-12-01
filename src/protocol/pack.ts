@@ -48,7 +48,7 @@ export interface Pack {
   slots: number[] | null;                // each sound's own user slot, 0..63 (null: one after another from firstSlot)
   channels: PackChannel[];               // channel 1..6
   sounds: PresetJson[];
-  /** read from the FM-1 sounds standard (fm1pack.ts): its pack.json, its sounds as they were and its licence, so it
+  /** read from nullwave's pack format (fm1pack.ts): its pack.json, its sounds as they were and its licence, so it
    *  is written back as it came */
   std?: { pack: Fm1PackJson; sounds: Fm1Sound[]; licence?: string };
 }

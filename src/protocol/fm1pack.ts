@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 nullwave contributors
-// A pack in the FM-1 sounds standard: a folder (the soundbank's packs/fm1-*/) or the same in a zip named .fm1pack:
+// A pack in nullwave's pack format: a folder (the soundbank's packs/fm1-*/) or the same in a zip named .fm1pack:
 //
 //   pack.json                 { "fm1pack": 1, "title", "version", "author", "license", "rights", "description",
 //                               "sounds": [paths in order], "banks": [{ "kind": "dx7-bank", "path" }],

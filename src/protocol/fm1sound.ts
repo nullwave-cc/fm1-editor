@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 nullwave contributors
-// The FM-1 sounds standard (github.com/nullwave-cc/fm1-sounds-standard, version 1): a sound as a .fm1sound.json, to
-// and from the editor's nullwave-preset.
+// nullwave's pack format (version 1): a sound as a .fm1sound.json, to and from the editor's nullwave-preset.
 //
 // A sound written here carries:
 //   native.nullwave  the preset itself, exact: its engine, its values by group and name as the FM-1 lists them (with

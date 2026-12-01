@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 nullwave contributors
-// The FM-1 sounds standard: every sound of the soundbank's four packs (as they were, nullwave-pack version 1) to an
+// nullwave's pack format: every sound of the soundbank's four packs (as they were, nullwave-pack version 1) to an
 // .fm1sound and back to the same device bytes; DX7 voices and banks both ways; the portable layer; packs as folders
 // and as .fm1pack zips; the soundbank in its new layout.
 import { readdirSync, readFileSync } from "node:fs";

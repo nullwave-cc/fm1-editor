@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 nullwave contributors
 // A sound's parameters by group and name, as nullwave fm1 0.1.5 lists them (0x62 info, for each engine): the table the
-// FM-1 sounds standard's native block is written with, so a file names its values as the FM-1 shows them. Made from the
+// pack format's native block is written with, so a file names its values as the FM-1 shows them. Made from the
 // host simulator's list; the ids are synth.h's SP_* numbers, kept from one release to the next. EXTRA: values a sound
 // keeps that the list leaves out (the insert, the slicer, the arpeggiator, the voice's more), named as synth.c does.
 // The mod slots (81..112) are not here: a preset carries them as its mods.

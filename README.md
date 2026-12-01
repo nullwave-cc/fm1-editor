@@ -31,13 +31,13 @@ firmware's browser emulator open in another tab of the same site, and:
   presets, or out as `.fm1sound.json`;
 - has an FM-1 tab: its settings (key, MIDI, clock), backup into one zip and restore of only what changed, its files by
   kind (download, upload, delete), its diagnostics, the editor's own settings, and what this FM-1 and the editor are;
-- keeps presets: imports them as JSON (the fm1 repo's `presets/` format), as `.fm1sound.json` files (the
-  [FM-1 sounds standard](https://github.com/nullwave-cc/fm1-sounds-standard)) and as DX7 `.syx` voices and banks (FM6
+- keeps presets: imports them as JSON (the fm1 repo's `presets/` format), as `.fm1sound.json` files (nullwave's
+  pack format) and as DX7 `.syx` voices and banks (FM6
   sounds); exports a preset, or the selected channel's sound, as `.fm1sound.json` (exact for nullwave, with a DX7 voice
   for FM6 and a description in real units for other firmwares); plays one on a channel, keeps one in a user slot;
 - lists the FM-1's own factory sounds, every engine's, by type with a search (shown without an FM-1 too): play one on
   the selected channel, load ticked ones on channels 1–6, or put a new song's default sounds back;
-- lists the soundbank's FM-1 sound packs, in the FM-1 sounds standard (or a file opened from the computer: a `.fm1pack`,
+- lists the soundbank's FM-1 sound packs, in nullwave's pack format (or a file opened from the computer: a `.fm1pack`,
   a pack's JSON from before the standard, a `.fm1sound.json`, a DX7 `.syx`), a card each: play any sound on a
   channel, add it to your presets, and send one pack whole, every pack at once (each to its own block of user slots),
   or the sounds ticked across the packs, and if asked load them on channels 1–6. It reads the user slots first and
